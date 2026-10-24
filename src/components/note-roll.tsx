@@ -1,0 +1,254 @@
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import {
+  PitchStage,
+  ROLL_GUTTER,
+  rollMap,
+  stageHeight,
+  type PitchBounds,
+  type StageBag,
+} from "@/components/pitch-stage";
+import { midiToName, totalDuration, type TargetNote } from "@/lib/music";
+
+type Props = {
+  notes: TargetNote[];
+  a4: number;
+  bag: RefObject<StageBag>;
+  showPlayhead: boolean;
+  confidenceMin: number;
+  bounds: PitchBounds;
+  editable: boolean;
+  onChange: (notes: TargetNote[]) => void;
+};
+
+function indexAtTime(notes: TargetNote[], t: number) {
+  let cursor = 0;
+  for (let index = 0; index < notes.length; index++) {
+    const end = cursor + notes[index].durationMs;
+    if (t < end) return index;
+    cursor = end;
+  }
+  return Math.max(0, notes.length - 1);
+}
+
+function reorder(notes: TargetNote[], from: number, to: number) {
+  if (from === to || to < 0 || to >= notes.length) return notes;
+  const next = notes.slice();
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
+}
+
+export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, editable, onChange }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(360);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [drop, setDrop] = useState<number | null>(null);
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
+  const dropRef = useRef<number | null>(null);
+  const drag = useRef<{
+    index: number;
+    mode: "move" | "len";
+    axis: "x" | "y" | null;
+    startX: number;
+    startY: number;
+    origin: TargetNote;
+    snapshot: TargetNote[];
+    span: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const measure = () => setWidth(el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const height = stageHeight(bounds);
+  const span = Math.max(1000, bag.current?.span || totalDuration(notes) || 4000);
+  const frame = rollMap(width, height, bounds, span);
+  const lane = Math.max(32, ((height - frame.padY * 2) / Math.max(1, bounds.max - bounds.min)) * 0.9);
+
+  const commit = (next: TargetNote[]) => onChange(next);
+
+  const nudge = (index: number, midi: number, durationMs: number) => {
+    const current = notesRef.current[index];
+    if (!current) return;
+    const clamped = current.midi > 0 ? Math.max(bounds.min + 1, Math.min(bounds.max - 1, midi)) : 0;
+    const delta = clamped - current.midi;
+    commit(
+      notesRef.current.map((note, i) => {
+        if (i !== index) return note;
+        if (note.midi <= 0) return { ...note, durationMs };
+        return {
+          ...note,
+          midi: clamped,
+          durationMs,
+          glideToMidi: note.glideToMidi ? note.glideToMidi + delta : undefined,
+          label: midiToName(clamped),
+        };
+      }),
+    );
+  };
+
+  const pointerDown = (event: ReactPointerEvent<HTMLDivElement>, index: number, mode: "move" | "len") => {
+    if (!editable) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setSelected(index);
+    const snapshot = notesRef.current.slice();
+    drag.current = {
+      index,
+      mode,
+      axis: mode === "len" ? "x" : null,
+      startX: event.clientX,
+      startY: event.clientY,
+      origin: snapshot[index],
+      snapshot,
+      span,
+    };
+    const move = (ev: PointerEvent) => {
+      const gesture = drag.current;
+      const rect = host.current?.getBoundingClientRect();
+      if (!gesture || !rect) return;
+      const dx = ev.clientX - gesture.startX;
+      const dy = ev.clientY - gesture.startY;
+      const map = rollMap(rect.width, rect.height, bounds, gesture.span);
+      if (gesture.mode === "len") {
+        const grown = gesture.origin.durationMs + (dx / Math.max(1, rect.width - ROLL_GUTTER)) * gesture.span;
+        const durationMs = Math.max(180, Math.round(grown));
+        commit(gesture.snapshot.map((note, i) => (i === gesture.index ? { ...note, durationMs } : note)));
+        return;
+      }
+      if (!gesture.axis) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        gesture.axis = Math.abs(dy) > Math.abs(dx) ? "y" : "x";
+      }
+      if (gesture.axis === "y" && gesture.origin.midi > 0) {
+        const midi = Math.round(map.midiAt(ev.clientY - rect.top));
+        const clamped = Math.max(bounds.min + 1, Math.min(bounds.max - 1, midi));
+        const delta = clamped - gesture.origin.midi;
+        commit(
+          gesture.snapshot.map((note, i) =>
+            i === gesture.index
+              ? {
+                  ...note,
+                  midi: clamped,
+                  glideToMidi: gesture.origin.glideToMidi ? gesture.origin.glideToMidi + delta : undefined,
+                  label: midiToName(clamped),
+                }
+              : note,
+          ),
+        );
+      }
+      if (gesture.axis === "x") {
+        const next = indexAtTime(gesture.snapshot, map.tAt(ev.clientX - rect.left));
+        dropRef.current = next;
+        setDrop(next);
+      }
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      const gesture = drag.current;
+      if (gesture?.axis === "x" && dropRef.current != null) {
+        commit(reorder(gesture.snapshot, gesture.index, dropRef.current));
+      }
+      drag.current = null;
+      dropRef.current = null;
+      setDrop(null);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  let cursor = 0;
+  const placed = notes.map((note, index) => {
+    const start = cursor;
+    cursor += note.durationMs;
+    const x = frame.xOf(start);
+    const w = Math.max(16, frame.xOf(cursor) - x);
+    const y = note.midi > 0 ? frame.yOf(note.midi) : height / 2;
+    return { note, index, x, w, y };
+  });
+
+  return (
+    <div className="min-w-0">
+      <div ref={host} className="relative overflow-hidden rounded-3xl border border-line" style={{ height }}>
+        <PitchStage
+          notes={notes}
+          a4={a4}
+          bag={bag}
+          showPlayhead={showPlayhead}
+          confidenceMin={confidenceMin}
+          bounds={bounds}
+        />
+        {editable
+          ? placed.map((item) => (
+              <div
+                key={`${item.note.label}-${item.index}`}
+                role="slider"
+                tabIndex={0}
+                aria-label={`${item.note.midi ? item.note.label : "Rest"}. Drag up or down for pitch, sideways to reorder.`}
+                aria-valuemin={bounds.min}
+                aria-valuemax={bounds.max}
+                aria-valuenow={item.note.midi}
+                className={`absolute touch-none ${selected === item.index ? "outline outline-1 outline-primary" : ""}`}
+                style={{
+                  left: item.x,
+                  top: item.y - Math.max(lane, 36) / 2,
+                  width: Math.max(22, item.w - 2),
+                  height: Math.max(lane, 36),
+                }}
+                onPointerDown={(event) => pointerDown(event, item.index, "move")}
+                onKeyDown={(event) => {
+                  const note = notesRef.current[item.index];
+                  if (!note) return;
+                  if (event.key === "ArrowUp") nudge(item.index, note.midi + 1, note.durationMs);
+                  if (event.key === "ArrowDown") nudge(item.index, note.midi - 1, note.durationMs);
+                  if (event.key === "ArrowRight") nudge(item.index, note.midi, note.durationMs + 100);
+                  if (event.key === "ArrowLeft") nudge(item.index, note.midi, Math.max(180, note.durationMs - 100));
+                  if (event.key === "Delete" || event.key === "Backspace") {
+                    event.preventDefault();
+                    commit(notesRef.current.filter((_, i) => i !== item.index));
+                    setSelected(null);
+                  }
+                }}
+              >
+                <div
+                  className="absolute inset-y-0 right-0 w-4 cursor-ew-resize"
+                  aria-hidden
+                  onPointerDown={(event) => pointerDown(event, item.index, "len")}
+                />
+              </div>
+            ))
+          : null}
+        {drop != null && placed[drop] ? (
+          <div className="pointer-events-none absolute bottom-2 top-2 w-0.5 bg-primary" style={{ left: placed[drop].x }} />
+        ) : null}
+      </div>
+      {editable ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p className="min-w-0 flex-1 text-sm text-muted">
+            Length and order live here too. Drag the right edge to match the note above, or sideways to reorder.
+          </p>
+          <button
+            type="button"
+            className="min-h-11 shrink-0 rounded-full bg-surface-2 px-4 text-sm text-fg disabled:opacity-40"
+            disabled={selected == null}
+            onClick={() => {
+              if (selected == null) return;
+              commit(notesRef.current.filter((_, i) => i !== selected));
+              setSelected(null);
+            }}
+          >
+            Remove note
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

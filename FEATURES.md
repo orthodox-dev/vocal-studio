@@ -1,0 +1,63 @@
+# Vocal Studio (Cantara): Feature Catalog
+
+Planned features for the Cantara vocal trainer in this folder. Work on one feature at a time. Read `AGENTS.md` first.
+
+Run locally on Windows with `npx vite dev --host 127.0.0.1 --port 8080` (`npm run dev` fails on Windows because `scripts/with-app-env.mjs` cannot spawn `vite`).
+
+---
+
+## 1. Color schemes and layout overhaul
+
+- Add selectable color themes, saved in Settings.
+- Redesign the layout across all screens: Home, Practice, Capture, Range, Voice, Progress, Library, Settings.
+
+## 2. Expanded capture exercise library
+
+Go beyond 5-note scales and simple arpeggios. Install each as a selectable practice module that transposes up or down by half steps.
+
+- Octave arpeggio (1-3-5-8-5-3-1)
+- Octave slide
+- Triad and descending five-note patterns
+- 9-note scale (1 up to 9 and back)
+- Rossini scale (octave-and-a-half run, agility)
+- Messa di voce (single sustained note, crescendo then decrescendo, pitch steady)
+- Staccato-to-legato arpeggio
+- Triplet runs (flexibility)
+- Registration exercise (chest voice going up, lighter voice coming down)
+- Grand scale (octave scales up and down)
+- "Queen of scales" (two octaves on one breath on "ah")
+
+Sources: NATS music theater resources (https://www.nats.org/Music_Theater_-_Resources.html), Singing Success (https://singingsuccess.com/voice-scales-for-singers/), Petersen Voice Studio on the Rossini scale (https://petersenvoicestudio.com/2014/01/24/the-rossini-scale/), Elizabeth Parcells daily exercises (https://www.elizabethparcells.com/interviews/Daily%20Vocal%20Exercises.pdf).
+
+## 3. Recording countdown with metronome
+
+- Before recording, play a count-in (one bar of metronome clicks) synced to the tempo and time signature.
+- The first sung note must land on beat one of the first bar.
+- Current bug: recording starts too soon.
+
+## 4. Lyric capture
+
+- Recognize sung words and attach each word or syllable to its note on the notation.
+- Current state: no words are captured.
+
+## 5. Audio preview when dragging a note
+
+- While dragging a note up or down, play the new pitch so the user hears it.
+
+## 6. Grid-based horizontal drag snapping
+
+- Horizontal drag snaps to note-duration grid steps (whole, half, quarter, eighth, sixteenth) for both notes and rests.
+- Current bug: drag feels buggy and moves too fast.
+
+## 7. End-to-end capture accuracy
+
+- Singing, or playing guitar or piano, produces accurate editable sheet music with the correct notes and timing.
+
+## 8. Octave shift
+
+- Shift the whole piece, or the selected notes, up or down by an octave.
+
+## 9. Harmony companion view
+
+- A side window or selector showing piano chords or guitar tabs for the written music.
+- Proposed UI: a collapsible right-side panel next to the score, with a toggle for Piano / Guitar tab / Chord names. Each bar's chord lines up with its bar and follows the playback cursor; a small keyboard or fretboard below lights up the current chord. On phones it becomes a bottom pull-up sheet.

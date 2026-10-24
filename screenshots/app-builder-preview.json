@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Cantara",
+      "hasCanvas": false,
+      "bodyTextLen": 817,
+      "bodyTextHash": "e6a134d9d9dcbf953faed4ebc0fcaf366dc349f178d49c40c25e83edea01810e",
+      "bodyTextPrefix": "Cantara Vocal studio Home Library Capture Progress Settings Audi",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Cantara",
+      "hasCanvas": false,
+      "bodyTextLen": 745,
+      "bodyTextHash": "182ee88096057a0fb1b62bf86435191c4933efb43cd033e70a6f407723ee26c4",
+      "bodyTextPrefix": "Cantara Vocal studio Fri 23 Oct Voice type Not named yet Sing fi",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-preview.json"
+}

@@ -1,0 +1,109 @@
+@import "tailwindcss";
+@import "@fontsource/outfit/latin-400.css";
+@import "@fontsource/outfit/latin-500.css";
+@import "@fontsource/outfit/latin-600.css";
+@import "@fontsource/fraunces/latin-500.css";
+@import "@fontsource/fraunces/latin-500-italic.css";
+@import "@fontsource/fraunces/latin-600.css";
+
+@theme inline {
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-ink: var(--ink);
+  --color-clay: var(--clay);
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
+  --color-paper-line: var(--paper-line);
+}
+
+:root {
+  --bg: #4a2e22;
+  --surface: #5c3b2b;
+  --surface-2: #6e4a36;
+  --fg: #fff6ea;
+  --muted: #f0c9a4;
+  --line: #c48962;
+  --primary: #ffc14d;
+  --ink: #3a2416;
+  --clay: #ff7a59;
+  --mark: #d4481a;
+  --paper: #fff8ec;
+  --paper-ink: #2c2118;
+  --paper-line: #e0c196;
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  --bg: #fff3d4;
+  --surface: #fffaf0;
+  --surface-2: #ffe4b8;
+  --fg: #3b2414;
+  --muted: #8d5a32;
+  --line: #f0c98a;
+  --primary: #ef8a12;
+  --ink: #fffaf0;
+  --clay: #e15a32;
+  --mark: #c2410c;
+  color-scheme: light;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  button {
+    touch-action: manipulation;
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--primary);
+    color: var(--ink);
+  }
+  input[type="range"] {
+    accent-color: var(--primary);
+  }
+  input, button {
+    font: inherit;
+  }
+}
+
+.tabbar {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

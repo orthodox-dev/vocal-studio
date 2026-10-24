@@ -1,0 +1,676 @@
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { midiToName, type TargetNote } from "@/lib/music";
+import {
+  beatsOf,
+  clefFor,
+  DEFAULT_METER,
+  engrave,
+  midiAtStep,
+  nearestValue,
+  pitchPlacement,
+  quarterMsFor,
+  valueName,
+  type Glyph,
+  type Meter,
+  type NoteValue,
+} from "@/lib/notation";
+
+const TOP_BOOTH = 44;
+const BOTTOM_BOOTH = 28;
+
+type Look = "booth" | "paper";
+
+type Props = {
+  notes: TargetNote[];
+  activeIndex?: number;
+  manuscript?: boolean;
+  title?: string;
+  minSystems?: number;
+  meter?: Meter;
+  pitchGuide?: boolean;
+  editable?: boolean;
+  onChange?: (notes: TargetNote[]) => void;
+};
+
+type Placed = { glyph: Glyph; x: number };
+type Hit = { sourceIndex: number; x: number; y: number; rest: boolean };
+
+export function SheetMusic({
+  notes,
+  activeIndex = -1,
+  manuscript = false,
+  title,
+  minSystems = 1,
+  meter = DEFAULT_METER,
+  pitchGuide = false,
+  editable = false,
+  onChange,
+}: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(320);
+  const titleId = useId();
+  const notesRef = useRef(notes);
+  const onChangeRef = useRef(onChange);
+  const stopDrag = useRef<(() => void) | null>(null);
+  notesRef.current = notes;
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const measure = () => setWidth(Math.max(280, Math.floor(el.clientWidth)));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => () => stopDrag.current?.(), []);
+
+  const gap = pitchGuide ? 32 : 12;
+  const step = gap / 2;
+  const top = pitchGuide ? 56 : TOP_BOOTH;
+  const nameW = pitchGuide ? 46 : 0;
+  const clefX = pitchGuide ? nameW : 8;
+  const timeX = pitchGuide ? clefX + 42 : 52;
+  const firstStart = pitchGuide ? timeX + 20 : 74;
+  const laterStart = pitchGuide ? clefX + 36 : 50;
+  const quarter = quarterMsFor(notes);
+  const measures = engrave(notes, quarter, meter);
+  const clef = clefFor(notes);
+  const lyricLine = notes.some((note) => note.lyric);
+  const look: Look = manuscript ? "paper" : "booth";
+  let rows = packRows(measures, width, firstStart);
+  if (manuscript) {
+    if (!notes.length) rows = [];
+    while (rows.length < Math.max(1, minSystems)) rows.push([[], [], [], []]);
+  }
+  const widest = Math.max(280, ...rows.map((row, index) => contentEnd(row, index === 0 ? firstStart : laterStart)));
+  const lyricDrop = lyricLine ? lyricOffset(notes, clef, step) : 0;
+  const bottom = lyricLine ? Math.max(pitchGuide ? 72 : 52, lyricDrop - 6) : pitchGuide ? 56 : BOTTOM_BOOTH;
+  const staff = gap * 4;
+  const system = top + staff + bottom;
+  const contentWidth = Math.max(width, widest);
+  const heading = (title ?? "").trim();
+  const shownTitle = heading.length > 48 ? `${heading.slice(0, 47)}…` : heading;
+  const titleBand = manuscript && shownTitle ? 42 : 0;
+  const height = titleBand + Math.max(system, rows.length * system);
+  const canEdit = editable && !!onChange;
+  const refStep = clef === "treble" ? pitchPlacement(71).step : pitchPlacement(50).step;
+  const sungSteps = new Set(notes.filter((note) => note.midi > 0).map((note) => pitchPlacement(note.midi).step));
+  const spoken = notes
+    .filter((n) => n.midi > 0)
+    .map((n) => {
+      const name = `${n.label} ${valueName(nearestValue(n.durationMs / quarter))}`;
+      return n.lyric ? `${name} ${n.lyric}` : name;
+    })
+    .join(", ");
+  const staffStroke = look === "paper" ? "var(--paper-line)" : "var(--muted)";
+  const barStroke = look === "paper" ? "var(--paper-ink)" : "var(--fg)";
+  const hits: Hit[] = [];
+
+  const beginDrag = (event: ReactPointerEvent<HTMLButtonElement>, sourceIndex: number) => {
+    if (!canEdit) return;
+    const origin = notesRef.current[sourceIndex];
+    if (!origin) return;
+    event.preventDefault();
+    event.stopPropagation();
+    stopDrag.current?.();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const stepPx = step;
+    const quarterMs = quarter;
+    let mode: "pitch" | "len" | null = null;
+    const move = (e: PointerEvent) => {
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (!mode) {
+        if (Math.hypot(dx, dy) < 8) return;
+        mode = Math.abs(dy) >= Math.abs(dx) ? "pitch" : "len";
+      }
+      const current = notesRef.current;
+      if (!current[sourceIndex]) return;
+      if (mode === "pitch") {
+        if (origin.midi <= 0) return;
+        const moved = Math.round(-dy / stepPx);
+        const midi =
+          moved === 0
+            ? origin.midi
+            : Math.max(36, Math.min(84, midiAtStep(pitchPlacement(origin.midi).step + moved)));
+        const delta = midi - origin.midi;
+        const glide = origin.glideToMidi ? Math.max(36, Math.min(96, origin.glideToMidi + delta)) : undefined;
+        if (current[sourceIndex].midi === midi && (current[sourceIndex].glideToMidi ?? 0) === (glide ?? 0)) return;
+        onChangeRef.current?.(
+          current.map((note, index) =>
+            index === sourceIndex ? { ...origin, midi, label: midiToName(midi), glideToMidi: glide } : note,
+          ),
+        );
+        return;
+      }
+      const durationMs = Math.max(160, Math.round(origin.durationMs + (dx / 36) * quarterMs));
+      if (current[sourceIndex].durationMs === durationMs) return;
+      onChangeRef.current?.(current.map((note, index) => (index === sourceIndex ? { ...origin, durationMs } : note)));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      stopDrag.current = null;
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    stopDrag.current = up;
+  };
+
+  const nudge = (sourceIndex: number, dir: "pitch" | "len", sign: number) => {
+    const origin = notesRef.current[sourceIndex];
+    if (!origin || !onChangeRef.current) return;
+    if (dir === "pitch") {
+      if (origin.midi <= 0) return;
+      const midi = Math.max(36, Math.min(84, midiAtStep(pitchPlacement(origin.midi).step + sign)));
+      const delta = midi - origin.midi;
+      const glide = origin.glideToMidi ? Math.max(36, Math.min(96, origin.glideToMidi + delta)) : undefined;
+      onChangeRef.current(
+        notesRef.current.map((note, index) =>
+          index === sourceIndex ? { ...origin, midi, label: midiToName(midi), glideToMidi: glide } : note,
+        ),
+      );
+      return;
+    }
+    const durationMs = Math.max(160, Math.round(origin.durationMs + sign * quarter * 0.5));
+    onChangeRef.current(notesRef.current.map((note, index) => (index === sourceIndex ? { ...origin, durationMs } : note)));
+  };
+
+  return (
+    <div
+      ref={host}
+      className={`relative w-full min-w-0 overflow-x-auto rounded-3xl border ${
+        look === "paper" ? "border-paper-line bg-paper text-paper-ink" : "border-line bg-surface text-fg"
+      }`}
+    >
+      <svg
+        role="img"
+        aria-labelledby={titleId}
+        width={contentWidth}
+        height={height}
+        viewBox={`0 0 ${contentWidth} ${height}`}
+        className="pointer-events-none block max-w-none"
+      >
+        <title id={titleId}>
+          {shownTitle ? `${shownTitle}. ` : ""}
+          {meter.beats}/{meter.unit}. {spoken ? `Sheet music: ${spoken}` : "Empty staff"}
+        </title>
+        {titleBand ? (
+          <text
+            x={contentWidth / 2}
+            y={28}
+            textAnchor="middle"
+            fontFamily="Fraunces, Georgia, serif"
+            fontStyle="italic"
+            fontSize="22"
+            fill="var(--paper-ink)"
+          >
+            {shownTitle}
+          </text>
+        ) : null}
+        {rows.map((row, rowIndex) => {
+          const y0 = titleBand + rowIndex * system;
+          const middle = y0 + top + gap * 2;
+          const startX = rowIndex === 0 ? firstStart : laterStart;
+          const placed = placeRow(row, startX, contentWidth - 12, manuscript);
+          return (
+            <g key={rowIndex}>
+              {Array.from({ length: 5 }, (_, line) => (
+                <line
+                  key={line}
+                  x1={pitchGuide ? nameW + 4 : 8}
+                  x2={contentWidth - 8}
+                  y1={y0 + top + line * gap}
+                  y2={y0 + top + line * gap}
+                  stroke={staffStroke}
+                  strokeWidth={1.15}
+                />
+              ))}
+              {pitchGuide ? (
+                <PitchNames x={nameW - 4} middle={middle} clef={clef} step={step} look={look} sung={sungSteps} />
+              ) : null}
+              <Clef clef={clef} x={clefX} middle={middle} scale={pitchGuide ? 1.35 : 1} />
+              {rowIndex === 0 ? <Time x={timeX} middle={middle} meter={meter} /> : null}
+              {placed.map((measure, measureIndex) => {
+                const last = rowIndex === rows.length - 1 && measureIndex === placed.length - 1;
+                return (
+                  <g key={measureIndex}>
+                    {measure.glyphs.map((item) => {
+                      const glyphY = item.glyph.rest
+                        ? middle
+                        : middle - (pitchPlacement(item.glyph.midi).step - refStep) * step;
+                      if (canEdit && item.glyph.sourceIndex >= 0) {
+                        hits.push({
+                          sourceIndex: item.glyph.sourceIndex,
+                          x: item.x,
+                          y: glyphY,
+                          rest: item.glyph.rest,
+                        });
+                      }
+                      return (
+                        <NoteGlyph
+                          key={`${item.glyph.sourceIndex}-${item.x}`}
+                          glyph={item.glyph}
+                          x={item.x}
+                          middle={middle}
+                          clef={clef}
+                          step={step}
+                          active={item.glyph.sourceIndex === activeIndex}
+                          lyric={item.glyph.tieFrom ? "" : notes[item.glyph.sourceIndex]?.lyric ?? ""}
+                          lyricDrop={lyricDrop}
+                          look={look}
+                        />
+                      );
+                    })}
+                    {last ? (
+                      <line
+                        x1={measure.barX - 5}
+                        x2={measure.barX - 5}
+                        y1={y0 + top}
+                        y2={y0 + top + staff}
+                        stroke={barStroke}
+                        strokeWidth={1}
+                      />
+                    ) : null}
+                    <line
+                      x1={measure.barX}
+                      x2={measure.barX}
+                      y1={y0 + top}
+                      y2={y0 + top + staff}
+                      stroke={barStroke}
+                      strokeWidth={last ? 3 : 1.2}
+                    />
+                  </g>
+                );
+              })}
+            </g>
+          );
+        })}
+      </svg>
+      {hits.map((hit, index) => {
+        const note = notes[hit.sourceIndex];
+        const name = note?.midi ? note.label : "rest";
+        return (
+          <button
+            key={`${hit.sourceIndex}-${index}`}
+            type="button"
+            aria-label={hit.rest ? "Rest. Drag sideways to change its length." : `${name}. Drag up or down to change the pitch, sideways to change the length.`}
+            className="absolute z-10 touch-none rounded-full bg-transparent"
+            style={{ left: hit.x - 16, top: hit.y - 14, width: 32, height: 28 }}
+            onPointerDown={(event) => beginDrag(event, hit.sourceIndex)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowUp") {
+                event.preventDefault();
+                nudge(hit.sourceIndex, "pitch", 1);
+              } else if (event.key === "ArrowDown") {
+                event.preventDefault();
+                nudge(hit.sourceIndex, "pitch", -1);
+              } else if (event.key === "ArrowRight") {
+                event.preventDefault();
+                nudge(hit.sourceIndex, "len", 1);
+              } else if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                nudge(hit.sourceIndex, "len", -1);
+              }
+            }}
+          />
+        );
+      })}
+      <p className={`px-4 pb-3 text-sm ${look === "paper" ? "opacity-80" : "text-muted"}`}>
+        {manuscript
+          ? canEdit
+            ? "Drag a note up or down onto a name at the clef. Drag sideways to change its length. The chart below stays in step."
+            : lyricLine
+              ? "Words land under the note you were singing. Play the line, then fix anything that missed."
+              : "Note names sit beside the clef. Set the time, then sing. Words will write themselves under the notes."
+          : lyricLine
+            ? "Words under the notes are what was sung. Sing them with the pitches."
+            : "Open head, no stem: whole. Open with a stem: half. Filled: quarter. One flag: eighth. Two flags: sixteenth. A dot adds half again."}
+      </p>
+    </div>
+  );
+}
+
+function PitchNames({
+  x,
+  middle,
+  clef,
+  step,
+  look,
+  sung,
+}: {
+  x: number;
+  middle: number;
+  clef: "treble" | "bass";
+  step: number;
+  look: Look;
+  sung: Set<number>;
+}) {
+  const ref = clef === "treble" ? pitchPlacement(71).step : pitchPlacement(50).step;
+  const ink = look === "paper" ? "var(--paper-ink)" : "var(--fg)";
+  const accent = look === "paper" ? "var(--mark)" : "var(--primary)";
+  const line = look === "paper" ? "var(--paper-line)" : "var(--muted)";
+  return (
+    <g>
+      {Array.from({ length: 13 }, (_, index) => {
+        const pos = index - 6;
+        const staffStep = ref + pos;
+        const y = middle - pos * step;
+        const hot = sung.has(staffStep);
+        return (
+          <g key={pos}>
+            {pos % 2 === 0 ? (
+              <line x1={x + 3} x2={x + 12} y1={y} y2={y} stroke={line} strokeWidth={1} />
+            ) : null}
+            <text
+              x={x}
+              y={y + 4}
+              textAnchor="end"
+              fontSize="12"
+              fontFamily="Outfit, sans-serif"
+              fontWeight={hot ? 650 : 500}
+              fill={hot ? accent : ink}
+              stroke="none"
+            >
+              {midiToName(midiAtStep(staffStep))}
+            </text>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+function lyricOffset(notes: TargetNote[], clef: "treble" | "bass", step: number) {
+  const ref = clef === "treble" ? pitchPlacement(71).step : pitchPlacement(50).step;
+  let below = Math.max(42, step * 4);
+  for (const note of notes) {
+    if (!note.lyric || note.midi <= 0) continue;
+    const pos = pitchPlacement(note.midi).step - ref;
+    const head = -pos * step;
+    below = Math.max(below, head + 22);
+  }
+  return below;
+}
+
+function glyphWidth(glyph: Glyph) {
+  return Math.max(30, beatsOf(glyph.value) * 36) + (glyph.sharp ? 12 : 0);
+}
+
+function contentEnd(measures: Glyph[][], startX: number) {
+  let x = startX;
+  for (const measure of measures) {
+    for (const glyph of measure) x += glyphWidth(glyph);
+    x += 18;
+  }
+  return x + 12;
+}
+
+function placeRow(measures: Glyph[][], startX: number, innerRight: number, justify = false) {
+  const natural = contentEnd(measures, startX);
+  const extra = Math.max(0, innerRight - natural);
+  const glyphCount = measures.reduce((sum, measure) => sum + measure.length, 0);
+  const glyphPad = glyphCount ? (justify ? extra / glyphCount : Math.min(36, extra / glyphCount)) : 0;
+  const measurePad = !glyphCount && justify && measures.length ? extra / measures.length : 0;
+  const placed: { glyphs: Placed[]; barX: number }[] = [];
+  let x = startX;
+  for (const measure of measures) {
+    const glyphs: Placed[] = [];
+    for (const glyph of measure) {
+      const w = glyphWidth(glyph) + glyphPad;
+      glyphs.push({ glyph, x: x + w / 2 });
+      x += w;
+    }
+    const barX = x + 6 + measurePad;
+    placed.push({ glyphs, barX });
+    x = barX + 12;
+  }
+  return placed;
+}
+
+function packRows(measures: Glyph[][], maxWidth: number, lead = 72) {
+  const rows: Glyph[][][] = [];
+  let row: Glyph[][] = [];
+  let used = lead;
+  const nextLead = Math.max(48, lead - 28);
+  for (const measure of measures) {
+    const w = measure.reduce((sum, glyph) => sum + glyphWidth(glyph), 18);
+    if (row.length && used + w > maxWidth - 8) {
+      rows.push(row);
+      row = [];
+      used = nextLead;
+    }
+    row.push(measure);
+    used += w;
+  }
+  if (row.length || !rows.length) rows.push(row.length ? row : [[]]);
+  return rows;
+}
+
+function Clef({ clef, x, middle, scale = 1 }: { clef: "treble" | "bass"; x: number; middle: number; scale?: number }) {
+  if (clef === "bass") {
+    return (
+      <g transform={`translate(${x + 4} ${middle}) scale(${scale})`} fill="currentColor" stroke="currentColor" strokeLinecap="round">
+        <path d="M1 -4 C 14 -20 24 -6 16 4 C 10 12 2 10 4 2" fill="none" strokeWidth="2.4" />
+        <path d="M6 0 C 12 -6 16 -2 12 2" fill="none" strokeWidth="2" />
+        <circle cx="26" cy="-18" r="2.3" stroke="none" />
+        <circle cx="26" cy="-6" r="2.3" stroke="none" />
+      </g>
+    );
+  }
+  return (
+    <g transform={`translate(${x} ${middle}) scale(${scale})`} fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14 20 C 14 30 20 36 15 42 C 10 48 2 44 5 38" />
+      <path d="M14 22 C 14 8 22 4 20 -6 C 18 -18 8 -22 8 -12 C 8 -4 16 -2 16 8" />
+      <path d="M16 6 C 22 2 24 -8 16 -14 C 8 -20 4 -10 8 -4 C 12 2 14 8 12 14 C 10 20 8 18 10 12 C 12 6 18 8 16 14" />
+    </g>
+  );
+}
+
+function Time({ x, middle, meter }: { x: number; middle: number; meter: Meter }) {
+  const size = meter.beats >= 10 ? 13 : 16;
+  return (
+    <g fill="currentColor" fontFamily="Fraunces, Georgia, serif" fontSize={size} fontWeight="600" textAnchor="middle">
+      <text x={x} y={middle - 1}>
+        {meter.beats}
+      </text>
+      <text x={x} y={middle + 15}>
+        {meter.unit}
+      </text>
+    </g>
+  );
+}
+
+function inkFor(active: boolean, look: Look) {
+  if (!active) return "currentColor";
+  return look === "paper" ? "var(--mark)" : "var(--primary)";
+}
+
+function NoteGlyph({
+  glyph,
+  x,
+  middle,
+  clef,
+  step,
+  active,
+  lyric,
+  lyricDrop,
+  look,
+}: {
+  glyph: Glyph;
+  x: number;
+  middle: number;
+  clef: "treble" | "bass";
+  step: number;
+  active: boolean;
+  lyric: string;
+  lyricDrop: number;
+  look: Look;
+}) {
+  if (glyph.rest) return <Rest value={glyph.value} x={x} middle={middle} step={step} active={active} look={look} />;
+  const ref = clef === "treble" ? pitchPlacement(71).step : pitchPlacement(50).step;
+  const pos = pitchPlacement(glyph.midi).step - ref;
+  const y = middle - pos * step;
+  const filled = beatsOf(glyph.value) < 2;
+  const stem = glyph.value !== "whole";
+  const color = inkFor(active, look);
+  const headX = x + (glyph.sharp ? 7 : 0);
+  const up = pos < 1;
+  const stemX = up ? headX + 6.2 : headX - 6.2;
+  const stemEnd = up ? y - 32 : y + 32;
+  const glideY =
+    glyph.glideToMidi && glyph.glideToMidi > 0
+      ? middle - (pitchPlacement(glyph.glideToMidi).step - ref) * step
+      : null;
+  const ledger = look === "paper" ? "var(--paper-ink)" : "var(--fg)";
+  const openFill = look === "paper" ? "var(--paper)" : "var(--surface)";
+  const wordFill = look === "paper" ? "var(--paper-ink)" : "var(--fg)";
+
+  return (
+    <g stroke={color} fill={color}>
+      {ledgerPositions(pos).map((slot) => (
+        <line
+          key={slot}
+          x1={headX - 12}
+          x2={headX + 12}
+          y1={middle - slot * step}
+          y2={middle - slot * step}
+          stroke={ledger}
+          strokeWidth={1}
+        />
+      ))}
+      {glyph.sharp ? <Sharp x={headX - 16} y={y} /> : null}
+      <ellipse
+        cx={headX}
+        cy={y}
+        rx={7.2}
+        ry={5}
+        transform={`rotate(-20 ${headX} ${y})`}
+        fill={filled ? color : openFill}
+        stroke={color}
+        strokeWidth={1.6}
+      />
+      {stem ? <line x1={stemX} x2={stemX} y1={y} y2={stemEnd} strokeWidth={1.4} /> : null}
+      {glyph.value === "eighth" || glyph.value === "16th" ? (
+        <Flag x={stemX} y={stemEnd} up={up} count={glyph.value === "16th" ? 2 : 1} />
+      ) : null}
+      {glyph.value === "dotted-quarter" || glyph.value === "dotted-half" ? (
+        <circle cx={headX + 14} cy={pos % 2 === 0 ? y - 4 : y} r={2.1} stroke="none" />
+      ) : null}
+      {glideY != null && !glyph.tieFrom ? (
+        <path
+          d={`M ${headX + 10} ${y} C ${headX + 28} ${y} ${headX + 24} ${glideY} ${headX + glyphWidth(glyph) * 0.7} ${glideY}`}
+          fill="none"
+          stroke={look === "paper" ? "var(--mark)" : "var(--primary)"}
+          strokeWidth={1.4}
+          strokeDasharray="2 3"
+        />
+      ) : null}
+      {glyph.tieTo ? (
+        <path
+          d={`M ${headX + 8} ${y + (up ? 8 : -8)} Q ${headX + 22} ${y + (up ? 16 : -16)} ${headX + 34} ${y + (up ? 8 : -8)}`}
+          fill="none"
+          stroke={color}
+          strokeWidth={1.2}
+        />
+      ) : null}
+      {lyric ? (
+        <text
+          x={headX}
+          y={middle + lyricDrop}
+          textAnchor="middle"
+          fontSize="13"
+          fontFamily="Outfit, sans-serif"
+          fill={wordFill}
+          stroke="none"
+        >
+          {lyric.length > 14 ? `${lyric.slice(0, 13)}…` : lyric}
+        </text>
+      ) : null}
+    </g>
+  );
+}
+
+function ledgerPositions(pos: number) {
+  const spots: number[] = [];
+  if (pos >= 6) {
+    for (let slot = 6; slot <= pos; slot += 2) spots.push(slot);
+  }
+  if (pos <= -6) {
+    for (let slot = -6; slot >= pos; slot -= 2) spots.push(slot);
+  }
+  return spots;
+}
+
+function Sharp({ x, y }: { x: number; y: number }) {
+  return (
+    <g stroke="currentColor" strokeWidth={1.2} fill="none">
+      <line x1={x - 3} y1={y - 9} x2={x - 3} y2={y + 8} />
+      <line x1={x + 3} y1={y - 8} x2={x + 3} y2={y + 9} />
+      <line x1={x - 6} y1={y - 2} x2={x + 6} y2={y - 5} />
+      <line x1={x - 6} y1={y + 4} x2={x + 6} y2={y + 1} />
+    </g>
+  );
+}
+
+function Flag({ x, y, up, count }: { x: number; y: number; up: boolean; count: number }) {
+  return (
+    <g fill="currentColor" stroke="none">
+      {Array.from({ length: count }, (_, index) => {
+        const tip = up ? y + index * 7 : y - index * 7;
+        const sweep = up ? 16 : -16;
+        return <path key={index} d={`M ${x} ${tip} C ${x + 12} ${tip + sweep * 0.2} ${x + 14} ${tip + sweep} ${x + 1} ${tip + sweep}`} />;
+      })}
+    </g>
+  );
+}
+
+function Rest({
+  value,
+  x,
+  middle,
+  step,
+  active,
+  look,
+}: {
+  value: NoteValue;
+  x: number;
+  middle: number;
+  step: number;
+  active: boolean;
+  look: Look;
+}) {
+  const fill = inkFor(active, look);
+  if (value === "whole" || value === "half" || value === "dotted-half") {
+    const y = value === "whole" ? middle - step - 3 : middle + 2;
+    return <rect x={x - 7} y={y} width={14} height={4} fill={fill} />;
+  }
+  if (value === "eighth" || value === "16th") {
+    return (
+      <g fill={fill} stroke={fill}>
+        <circle cx={x + 3} cy={middle - 10} r={2.5} />
+        <path d={`M ${x + 3} ${middle - 8} C ${x - 4} ${middle - 1} ${x + 4} ${middle + 6} ${x - 1} ${middle + 14}`} fill="none" strokeWidth={1.5} />
+        {value === "16th" ? <circle cx={x + 1} cy={middle - 2} r={2.2} /> : null}
+      </g>
+    );
+  }
+  return (
+    <path
+      d={`M ${x} ${middle - 14}
+          c 7 2 4 7 -1 8
+          c 8 1 6 7 0 8
+          c 4 4 -2 8 0 11
+          c -6 -1 -3 -7 1 -8
+          c -7 -1 -8 -7 -1 -8
+          c 3 -5 -4 -7 1 -11 z`}
+      fill={fill}
+    />
+  );
+}
+
