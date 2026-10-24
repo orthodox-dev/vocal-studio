@@ -19,6 +19,10 @@ export type LyricEar = {
   start: () => number;
   stop: () => void;
   words: () => HeardWord[];
+  /** Mic audio for the on-device recognizer. The browser ear ignores it. */
+  push?: (samples: Float32Array, sampleRate: number) => void;
+  /** Wait until the latest on-device pass has written its words. */
+  finish?: () => Promise<void>;
 };
 
 function ctor() {
@@ -35,7 +39,7 @@ export function lyricSupport() {
 }
 
 function cleanWord(raw: string) {
-  return raw.replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g, "");
+  return raw.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, "");
 }
 
 /** Browser speech-to-text while a take is running. Singing is harder than speech, so the words stay editable. */
@@ -139,6 +143,17 @@ export function applyLyrics(notes: TargetNote[], words: HeardWord[]): TargetNote
   const spread = t1 - t0;
   const timed = words.length === 1 ? words[0].tMs > 120 : spread > 180;
 
+  const placeInOrder = () => {
+    for (const bucket of buckets) bucket.length = 0;
+    words.forEach((word, i) => {
+      const slot =
+        words.length <= pitched.length
+          ? pitched[i].index
+          : pitched[Math.min(pitched.length - 1, Math.floor((i * pitched.length) / words.length))].index;
+      buckets[slot].push(word.word);
+    });
+  };
+
   if (timed) {
     let cursor = 0;
     const ranges = notes.map((note) => {
@@ -165,11 +180,10 @@ export function applyLyrics(notes: TargetNote[], words: HeardWord[]): TargetNote
       }
       buckets[index].push(word.word);
     }
+    const used = buckets.filter((bucket) => bucket.length > 0).length;
+    if (pitched.length > 1 && used < 2) placeInOrder();
   } else {
-    words.forEach((word, i) => {
-      const slot = Math.min(pitched.length - 1, Math.floor((i * pitched.length) / words.length));
-      buckets[pitched[slot].index].push(word.word);
-    });
+    placeInOrder();
   }
 
   return notes.map((note, index) =>

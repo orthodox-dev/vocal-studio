@@ -145,19 +145,42 @@ function authPopupPlugin(): Plugin {
 // `0.0.0.0:8080` is the live-preview contract — don't change host/port.
 // The dev server starts once `src/router.tsx` and `src/routes/` exist — see
 // AGENTS.md § "First scaffold".
+const isolation = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "credentialless",
+};
+
+/** whisper.cpp's wasm build needs cross-origin isolation. Audio still never leaves the page. */
+function whisperIsolationPlugin(): Plugin {
+  const apply = (server: { middlewares: { use: (fn: (req: unknown, res: { setHeader: (k: string, v: string) => void }, next: () => void) => void) => void } }) => {
+    server.middlewares.use((_req, res, next) => {
+      for (const [key, value] of Object.entries(isolation)) res.setHeader(key, value);
+      next();
+    });
+  };
+  return {
+    name: "whisper-isolation",
+    configureServer: apply,
+    configurePreviewServer: apply,
+  };
+}
+
 export default defineConfig(({ command, isPreview }) => ({
   server: {
     host: "0.0.0.0",
     port: 8080,
     strictPort: true,
+    headers: isolation,
   },
   preview: {
     host: "127.0.0.1",
     port: 8081,
     strictPort: true,
+    headers: isolation,
   },
   resolve: { tsconfigPaths: true },
   plugins: [
+    whisperIsolationPlugin(),
     pgliteBootstrapPlugin(),
     // Before tanstackStart so /auth/popup never falls through to the SPA.
     authPopupPlugin(),

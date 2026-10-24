@@ -35,13 +35,17 @@ Sources: NATS music theater resources (https://www.nats.org/Music_Theater_-_Reso
 - The first sung note must land on beat one of the first bar.
 - Optional metronome during the take: quiet clicks stay on that same grid while recording. They are playback only. They are not stored in the line, and a microphone frame that is just the click pitch is dropped.
 
-## 4. Lyric capture
+## 4. Lyric capture — closed
+
+Sung words are written under the notes by whisper.cpp in the browser. Recognized words are written into the note fields as soon as they are ready, including after recording has stopped. Singing is not treated as non-speech.
 
 Includes the capture-page lyric request.
 
-- Recognize sung words and attach each word or syllable to its note on the notation.
-- Professional-grade: as the user sings along to a song, the sung words appear beneath the notes on the score.
-- A browser speech recognizer already tries to write those words. Singing still comes through unreliably, so this stage is not done.
+- The recognizer is a WebAssembly build of whisper.cpp. Audio stays in the browser and is not uploaded.
+- Weights are the multilingual Whisper tiny model, so English, Arabic, and Spanish are in the same file. The q5_1 build ships at `public/models/ggml-tiny-q5_1.bin`. Capture loads that local file. It does not download a model when someone sings.
+- MIT notices for the weights, whisper.cpp, and the wasm wrapper ship in `public/models/NOTICE.txt`.
+- Word timestamps from the model are placed under the notes on Capture. The language control offers English, Arabic, and Spanish, and English is the default.
+- The browser speech recognizer remains only as a fallback when the page cannot run the local engine.
 
 ## 5. Audio preview when dragging a note
 

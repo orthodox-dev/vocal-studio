@@ -6,7 +6,8 @@ import { NoteRoll } from "@/components/note-roll";
 import { SheetMusic } from "@/components/sheet-music";
 import { pitchBounds, type StageBag } from "@/components/pitch-stage";
 import { Button } from "@/components/ui";
-import { applyLyrics, createLyricEar, lyricSupport, type LyricEar } from "@/lib/lyrics";
+import { applyLyrics, lyricSupport, type LyricEar } from "@/lib/lyrics";
+import { LYRIC_LANGS, openWhisperEar, preloadWhisper, whisperIsolated, type LyricLang } from "@/lib/whisper-ear";
 import { PitchMonitor, SILENT } from "@/lib/monitor";
 import { describeHz, hzToMidi, midiToName, targetAt, todayKey, totalDuration, uid, type TargetNote } from "@/lib/music";
 import { DEFAULT_METER, METER_CHOICES, meterKey, parseMeter, type Meter } from "@/lib/notation";
@@ -49,7 +50,9 @@ export function CaptureScreen() {
   const [playing, setPlaying] = useState(false);
   const [playIndex, setPlayIndex] = useState(-1);
   const [meter, setMeter] = useState<Meter>(DEFAULT_METER);
+  const [lyricLang, setLyricLang] = useState<LyricLang>("en");
   const earRef = useRef<LyricEar | null>(null);
+  const lineRef = useRef<TargetNote[]>([]);
   const takeRef = useRef(0);
   const paintRef = useRef<() => void>(() => {});
   const stopPlay = useRef<(() => void) | null>(null);
@@ -65,6 +68,7 @@ export function CaptureScreen() {
   };
 
   useEffect(() => {
+    preloadWhisper();
     const monitor = new PitchMonitor();
     monitor.onFrame = (frame) => {
       bag.current.live = frame;
@@ -161,15 +165,25 @@ export function CaptureScreen() {
       onRecord: () => {
         if (takeRef.current !== take || phaseRef.current !== "count") return;
         countInRef.current = null;
-        const ear = createLyricEar(
-          (text) => {
-            setHearing(text);
+        const onHeard = () => {
+          const heard = earRef.current?.words() ?? [];
+          setHearing(heard.map((word) => word.word).join(" "));
+          if (phaseRef.current === "rec") {
             paintRef.current();
-          },
-          () => setLyricNote("Words weren’t caught. Type them under each note."),
-        );
+            return;
+          }
+          if (!heard.length) return;
+          setDraft((current) => {
+            const base = current?.some((note) => note.midi > 0) ? current : lineRef.current;
+            return base.length ? applyLyrics(base, heard) : current;
+          });
+          setLyricNote(null);
+        };
+        const ear = openWhisperEar(lyricLang, onHeard, (reason) => setLyricNote(reason));
         earRef.current = ear;
+        if (ear?.push) monitorRef.current?.tap((samples, rate) => ear.push?.(samples, rate));
         started.current = ear?.start() ?? performance.now();
+        if (whisperIsolated()) setLyricNote(null);
         bag.current.history = [];
         bag.current.playhead = 0;
         phaseRef.current = "rec";
@@ -213,26 +227,42 @@ export function CaptureScreen() {
     metroRef.current?.();
     metroRef.current = null;
     clickWindows.current = [];
-    phaseRef.current = "idle";
-    setPhase("idle");
+    monitorRef.current?.untap();
     const history = bag.current.history.slice();
     const ear = earRef.current;
     const take = takeRef.current;
+    const { a4, confidence } = useStore.getState().settings;
+    const sung = liveNotes.some((note) => note.midi > 0) ? liveNotes : segmentMelody(history, a4, confidence);
+    const frozen = sung.map((note) => ({ ...note }));
+    lineRef.current = frozen;
+    phaseRef.current = "idle";
+    setPhase("idle");
+    setLiveNotes([]);
+    setDraft(frozen);
+    bag.current.span = Math.max(4000, totalDuration(frozen));
     ear?.stop();
+    if (!frozen.some((note) => note.midi > 0)) {
+      setError("No stable notes yet. Hold each pitch a little longer, then stop.");
+      setLyricNote(null);
+      return;
+    }
+    setLyricNote("Writing the words on this device…");
     window.setTimeout(() => {
-      if (takeRef.current !== take) return;
-      const { a4, confidence } = useStore.getState().settings;
-      const notes = applyLyrics(segmentMelody(history, a4, confidence), ear?.words() ?? []);
-      bag.current.history = [];
-      bag.current.playhead = 0;
-      bag.current.span = Math.max(4000, totalDuration(notes));
-      setDraft(notes);
-      setLiveNotes([]);
-      setHearing("");
-      if (!notes.length) setError("No stable notes yet. Hold each pitch a little longer, then stop.");
-      else if (!ear?.words().length) setLyricNote("No words came through. Type a syllable under each note, then save.");
-      else setLyricNote(null);
-    }, 360);
+      void ear?.finish?.().then(() => {
+        if (takeRef.current !== take) return;
+        const heard = ear?.words() ?? [];
+        if (!heard.length) {
+          setLyricNote("No words came through. Type a syllable under each note, then save.");
+          return;
+        }
+        setDraft((current) => {
+          const base = current?.some((note) => note.midi > 0) ? current : frozen;
+          return applyLyrics(base, heard);
+        });
+        setLyricNote(null);
+        setHearing("");
+      });
+    }, 200);
   };
 
   const playSample = async () => {
@@ -415,7 +445,28 @@ export function CaptureScreen() {
             {metronome ? "On" : "Off"}
           </button>
         </div>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <span className="shrink-0">Words</span>
+          <select
+            aria-label="Lyric language"
+            value={lyricLang}
+            disabled={phase !== "idle"}
+            onChange={(event) => setLyricLang(event.target.value as LyricLang)}
+            className="h-11 rounded-full border border-line bg-surface px-3 text-fg disabled:opacity-50"
+          >
+            {LYRIC_LANGS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
+      <p className="mt-2 max-w-prose text-sm text-muted">
+        {whisperIsolated()
+          ? "Words are recognized on this device with Whisper. The recording is not uploaded."
+          : "This page can’t start the on-device recognizer, so the browser’s speech engine is the fallback. Singing may miss."}
+      </p>
 
       {phase === "count" ? (
         <div className="mt-4 flex items-end gap-4">
