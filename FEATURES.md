@@ -6,10 +6,10 @@ Run locally on Windows with `npx vite dev --host 127.0.0.1 --port 8080` (`npm ru
 
 ---
 
-## 1. Color schemes and layout overhaul
+## 1. Color schemes and layout overhaul — closed
 
-- Add selectable color themes, saved in Settings.
-- Redesign the layout across all screens: Home, Practice, Capture, Range, Voice, Progress, Library, Settings.
+- Selectable color themes, saved in Settings. Done. The brown Booth palette is replaced. Five themes: Sunny morning (default), Mountain, Rainy, Coffee shop, and Wildflower.
+- Screen layout stays the current structure. Color on every screen comes from the selected theme.
 
 ## 2. Expanded capture exercise library
 
@@ -37,8 +37,11 @@ Sources: NATS music theater resources (https://www.nats.org/Music_Theater_-_Reso
 
 ## 4. Lyric capture
 
+Includes the capture-page lyric request.
+
 - Recognize sung words and attach each word or syllable to its note on the notation.
-- Current state: no words are captured.
+- Professional-grade: as the user sings along to a song, the sung words appear beneath the notes on the score.
+- A browser speech recognizer already tries to write those words. Singing still comes through unreliably, so this stage is not done.
 
 ## 5. Audio preview when dragging a note
 
@@ -51,7 +54,10 @@ Sources: NATS music theater resources (https://www.nats.org/Music_Theater_-_Reso
 
 ## 7. End-to-end capture accuracy
 
+Includes the capture-page sheet-music look.
+
 - Singing, or playing guitar or piano, produces accurate editable sheet music with the correct notes and timing.
+- The capture page looks like a full page of sheet music and fills in as the user sings: full lines across the page, like piano sheet music, with real bass-clef and treble-clef images (not text or CSS approximations).
 
 ## 8. Octave shift
 
@@ -59,5 +65,8 @@ Sources: NATS music theater resources (https://www.nats.org/Music_Theater_-_Reso
 
 ## 9. Harmony companion view
 
+Includes the capture-page chord identification request.
+
+- Name chords, not only single notes. A guitar G chord registers as G. Piano chords are named the same way.
 - A side window or selector showing piano chords or guitar tabs for the written music.
 - Proposed UI: a collapsible right-side panel next to the score, with a toggle for Piano / Guitar tab / Chord names. Each bar's chord lines up with its bar and follows the playback cursor; a small keyboard or fretboard below lights up the current chord. On phones it becomes a bottom pull-up sheet.

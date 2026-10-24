@@ -23,34 +23,89 @@
   --color-paper-line: var(--paper-line);
 }
 
-:root {
-  --bg: #4a2e22;
-  --surface: #5c3b2b;
-  --surface-2: #6e4a36;
-  --fg: #fff6ea;
-  --muted: #f0c9a4;
-  --line: #c48962;
-  --primary: #ffc14d;
-  --ink: #3a2416;
-  --clay: #ff7a59;
-  --mark: #d4481a;
-  --paper: #fff8ec;
-  --paper-ink: #2c2118;
-  --paper-line: #e0c196;
-  color-scheme: dark;
+:root,
+html[data-theme="sunny"] {
+  --bg: #e8f6ff;
+  --surface: #fffdf6;
+  --surface-2: #ffe9a8;
+  --fg: #16324a;
+  --muted: #3d6d8c;
+  --line: #b7dff5;
+  --primary: #ffb703;
+  --ink: #16324a;
+  --clay: #ff6b4a;
+  --mark: #e85d04;
+  --paper: #fffdf8;
+  --paper-ink: #16324a;
+  --paper-line: #f0c96a;
+  color-scheme: light;
 }
 
-html[data-theme="light"] {
-  --bg: #fff3d4;
-  --surface: #fffaf0;
-  --surface-2: #ffe4b8;
-  --fg: #3b2414;
-  --muted: #8d5a32;
-  --line: #f0c98a;
-  --primary: #ef8a12;
-  --ink: #fffaf0;
-  --clay: #e15a32;
+html[data-theme="mountain"] {
+  --bg: #e7f6ef;
+  --surface: #fbfffc;
+  --surface-2: #d4efe4;
+  --fg: #14352c;
+  --muted: #3d6b5c;
+  --line: #b7dccb;
+  --primary: #1f9d78;
+  --ink: #f4fffb;
+  --clay: #ef5d4a;
+  --mark: #0f766e;
+  --paper: #f7fff9;
+  --paper-ink: #14352c;
+  --paper-line: #b7dccb;
+  color-scheme: light;
+}
+
+html[data-theme="rainy"] {
+  --bg: #e7f0fa;
+  --surface: #f7fbff;
+  --surface-2: #d5e6f7;
+  --fg: #1c2c44;
+  --muted: #4a6280;
+  --line: #c5d7ea;
+  --primary: #3b82f6;
+  --ink: #f8fbff;
+  --clay: #f2b705;
+  --mark: #1d4ed8;
+  --paper: #f4f8fc;
+  --paper-ink: #1c2c44;
+  --paper-line: #c5d7ea;
+  color-scheme: light;
+}
+
+html[data-theme="coffee"] {
+  --bg: #fff1e4;
+  --surface: #fffaf5;
+  --surface-2: #ffd7b8;
+  --fg: #3f2a22;
+  --muted: #8a5a3c;
+  --line: #f0c2a0;
+  --primary: #ef7d3c;
+  --ink: #2a160f;
+  --clay: #d94f3d;
   --mark: #c2410c;
+  --paper: #fff8f1;
+  --paper-ink: #3f2a22;
+  --paper-line: #efc4a4;
+  color-scheme: light;
+}
+
+html[data-theme="wildflower"] {
+  --bg: #f7f0ff;
+  --surface: #fffdfc;
+  --surface-2: #ffe0f0;
+  --fg: #2a1848;
+  --muted: #6b5088;
+  --line: #e4d0f5;
+  --primary: #e23e8c;
+  --ink: #fff7fb;
+  --clay: #ffb703;
+  --mark: #7c3aed;
+  --paper: #fffdf8;
+  --paper-ink: #2a1848;
+  --paper-line: #f0c4de;
   color-scheme: light;
 }
 

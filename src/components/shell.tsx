@@ -3,6 +3,7 @@ import { AudioLines, Home, LineChart, Mic, Settings } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useStore } from "@/lib/store";
+import { normalizeTheme, themeColor } from "@/lib/themes";
 
 const NAV = [
   { to: "/", label: "Home", icon: Home },
@@ -24,7 +25,13 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    const name = normalizeTheme(theme);
+    if (name !== theme) {
+      useStore.getState().setSettings({ theme: name });
+      return;
+    }
+    document.documentElement.dataset.theme = name;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", themeColor(name));
   }, [theme]);
 
   return (

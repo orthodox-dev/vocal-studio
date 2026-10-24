@@ -1,12 +1,13 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { ExerciseType, Level } from "@/lib/exercises";
+import { normalizeTheme, type ThemeName } from "@/lib/themes";
 import type { TargetNote } from "@/lib/music";
 import type { NoteScore } from "@/lib/score";
 import type { Meter } from "@/lib/notation";
 import type { VoiceProfile } from "@/lib/voice";
 
-export type ThemeName = "dark" | "light";
+export type { ThemeName } from "@/lib/themes";
 
 export type Settings = {
   confidence: number;
@@ -74,7 +75,7 @@ type State = {
 const defaultSettings: Settings = {
   confidence: 0.5,
   reference: true,
-  theme: "dark",
+  theme: "sunny",
   a4: 440,
   volume: 0.35,
 };
@@ -141,7 +142,11 @@ export const useStore = create<State>()(
         return {
           ...currentState,
           ...saved,
-          settings: { ...defaultSettings, ...saved.settings },
+          settings: {
+            ...defaultSettings,
+            ...saved.settings,
+            theme: normalizeTheme(saved.settings?.theme),
+          },
         };
       },
     },

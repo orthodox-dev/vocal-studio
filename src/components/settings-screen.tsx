@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { SPICE_STATUS } from "@/lib/spice";
 import { useStore } from "@/lib/store";
+import { THEMES, type ThemeName } from "@/lib/themes";
 import { Button } from "@/components/ui";
 
 export function SettingsScreen() {
@@ -34,21 +35,24 @@ export function SettingsScreen() {
           </button>
         </div>
 
-        <div className="flex items-center justify-between gap-4 border-b border-line py-4">
-          <div>
-            <p className="font-medium">Theme</p>
-            <p className="text-sm text-muted">Sunny booth, or morning paper.</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings.theme === "light"}
-            onClick={() => setSettings({ theme: settings.theme === "light" ? "dark" : "light" })}
-            className="min-h-11 min-w-16 rounded-full bg-surface-2 px-4 text-sm font-medium"
+        <label className="flex items-center justify-between gap-4 border-b border-line py-4">
+          <span>
+            <span className="block font-medium">Theme</span>
+            <span className="block text-sm text-muted">Saved on this device.</span>
+          </span>
+          <select
+            aria-label="Theme"
+            className="min-h-11 rounded-full border border-line bg-surface px-4 text-sm font-medium"
+            value={settings.theme}
+            onChange={(event) => setSettings({ theme: event.target.value as ThemeName })}
           >
-            {settings.theme === "light" ? "Paper" : "Booth"}
-          </button>
-        </div>
+            {THEMES.map((theme) => (
+              <option key={theme.id} value={theme.id}>
+                {theme.label}
+              </option>
+            ))}
+          </select>
+        </label>
 
         <label className="block border-b border-line py-4">
           <span className="flex items-baseline justify-between gap-3">

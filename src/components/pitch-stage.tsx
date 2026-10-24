@@ -94,14 +94,14 @@ export function PitchStage({ notes, a4, bag, showPlayhead, confidenceMin, bounds
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const primary = cssVar("--primary", "#ffc14d");
-      const clay = cssVar("--clay", "#ff7a59");
-      const fg = cssVar("--fg", "#fff6ea");
-      const ink = cssVar("--ink", "#3a2416");
-      const muted = cssVar("--muted", "#f0c9a4");
-      const line = cssVar("--line", "#c48962");
-      const surface = cssVar("--surface", "#5c3b2b");
-      const surface2 = cssVar("--surface-2", "#6e4a36");
+      const primary = cssVar("--primary", "#ffb703");
+      const clay = cssVar("--clay", "#ff6b4a");
+      const fg = cssVar("--fg", "#16324a");
+      const ink = cssVar("--ink", "#16324a");
+      const muted = cssVar("--muted", "#3d6d8c");
+      const line = cssVar("--line", "#b7dff5");
+      const surface = cssVar("--surface", "#fffdf6");
+      const surface2 = cssVar("--surface-2", "#ffe9a8");
 
       ctx.fillStyle = surface;
       ctx.fillRect(0, 0, width, height);
