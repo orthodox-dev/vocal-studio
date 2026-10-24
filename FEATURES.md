@@ -2,6 +2,10 @@
 
 Planned features for the Cantara vocal trainer in this folder. Work on one feature at a time. Read `AGENTS.md` first.
 
+When B asks to commit completed stages, update this file and `AGENTS.md` in that same commit, or immediately after. Mark each stage here closed or open to match the code. In `AGENTS.md`, record the branch, stack, done work, next work, and deferred items. The markdown must match the repo.
+
+**Handoff:** Stages 1–4 are closed. Start at stage 5.
+
 Run locally on Windows with `npx vite dev --host 127.0.0.1 --port 8080` (`npm run dev` fails on Windows because `scripts/with-app-env.mjs` cannot spawn `vite`).
 
 ---
@@ -11,9 +15,9 @@ Run locally on Windows with `npx vite dev --host 127.0.0.1 --port 8080` (`npm ru
 - Selectable color themes, saved in Settings. Done. The brown Booth palette is replaced. Five themes: Sunny morning (default), Mountain, Rainy, Coffee shop, and Wildflower.
 - Screen layout stays the current structure. Color on every screen comes from the selected theme.
 
-## 2. Expanded capture exercise library
+## 2. Expanded capture exercise library — closed
 
-Go beyond 5-note scales and simple arpeggios. Each pattern is a category. Choosing one opens a setup — starting note, range, tempo, vowel, and repeats — instead of a list of every key. The starting note defaults inside the saved voice type’s comfortable range (bass E2–E4, baritone G2–G4, tenor C3–C5, alto F3–F5, mezzo A3–A5, soprano C4–C6). Notes outside that range stay available and are marked as a stretch.
+Done. The library is categories plus a setup form, not one list of every key. Go beyond 5-note scales and simple arpeggios. Each pattern is a category. Choosing one opens a setup — starting note, range, tempo, vowel, and repeats — instead of a list of every key. The starting note defaults inside the saved voice type’s comfortable range (bass E2–E4, baritone G2–G4, tenor C3–C5, alto F3–F5, mezzo A3–A5, soprano C4–C6). Notes outside that range stay available and are marked as a stretch.
 
 - Octave arpeggio (1-3-5-8-5-3-1)
 - Octave slide
@@ -45,9 +49,12 @@ Includes the capture-page lyric request.
 - Weights are the multilingual Whisper tiny model, so English, Arabic, and Spanish are in the same file. The q5_1 build ships at `public/models/ggml-tiny-q5_1.bin`. Capture loads that local file. It does not download a model when someone sings.
 - MIT notices for the weights, whisper.cpp, and the wasm wrapper ship in `public/models/NOTICE.txt`.
 - Word timestamps from the model are placed under the notes on Capture. The language control offers English, Arabic, and Spanish, and English is the default.
-- The browser speech recognizer remains only as a fallback when the page cannot run the local engine.
+- Capture runs that local engine and writes each word into the note’s text field when recognition finishes, including after Stop. The singer can still edit a word by hand.
+- Sliding a word onto a different note is not in this stage. It waits for stage 6.
 
-## 5. Audio preview when dragging a note
+## 5. Audio preview when dragging a note — next
+
+Start here.
 
 - While dragging a note up or down, play the new pitch so the user hears it.
 
@@ -55,6 +62,7 @@ Includes the capture-page lyric request.
 
 - Horizontal drag snaps to note-duration grid steps (whole, half, quarter, eighth, sixteenth) for both notes and rests.
 - Current bug: drag feels buggy and moves too fast.
+- Deferred from stage 4: let the singer slide a recognized word under a different note, together with this grid. Do not add word sliding before this stage.
 
 ## 7. End-to-end capture accuracy
 

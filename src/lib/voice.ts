@@ -16,6 +16,16 @@ export type VoiceProfile = {
   sample: boolean;
 };
 
+/** Comfortable written range for each voice type, in MIDI note numbers. */
+export const VOICE_COMFORT: Record<VoiceType, { low: number; high: number }> = {
+  bass: { low: 40, high: 64 },
+  baritone: { low: 43, high: 67 },
+  tenor: { low: 48, high: 72 },
+  alto: { low: 53, high: 77 },
+  mezzo: { low: 57, high: 81 },
+  soprano: { low: 60, high: 84 },
+};
+
 const BANDS: { max: number; type: VoiceType; label: string; blurb: string }[] = [
   { max: 45, type: "bass", label: "Bass", blurb: "The easy middle sits low. Think E2 to E4, without forcing the bottom." },
   { max: 52, type: "baritone", label: "Baritone", blurb: "A middle-low voice. Comfortable work usually lives around G2 to G4." },
@@ -24,6 +34,17 @@ const BANDS: { max: number; type: VoiceType; label: string; blurb: string }[] = 
   { max: 68, type: "mezzo", label: "Mezzo-soprano", blurb: "Between alto and soprano. A typical easy span is about A3 to A5." },
   { max: 200, type: "soprano", label: "Soprano", blurb: "The center is high. Soprano writing usually lives from C4 up toward C6." },
 ];
+
+export function comfortFor(type: VoiceType) {
+  const span = VOICE_COMFORT[type];
+  const band = BANDS.find((item) => item.type === type) ?? BANDS[BANDS.length - 1];
+  return {
+    low: span.low,
+    high: span.high,
+    label: band.label,
+    names: `${midiToName(span.low)}–${midiToName(span.high)}`,
+  };
+}
 
 export function classifyCenter(centerMidi: number) {
   return BANDS.find((band) => centerMidi < band.max) ?? BANDS[BANDS.length - 1];

@@ -1,33 +1,34 @@
 import { Link } from "@tanstack/react-router";
-import { EXERCISES, exerciseSpan, levelLabel, type Level } from "@/lib/exercises";
-import { totalDuration } from "@/lib/music";
+import { ChevronLeft } from "lucide-react";
+import {
+  composeExercise,
+  defaultSetup,
+  HOLDS,
+  NOTE_HIGH,
+  NOTE_LOW,
+  patternExtent,
+  PRACTICE_TYPES,
+  spanChoices,
+  TEMPOS,
+  VOWELS,
+  type Level,
+  type PracticeSetup,
+  type PracticeType,
+  type Vowel,
+} from "@/lib/exercises";
+import { midiToName, totalDuration } from "@/lib/music";
+import { useStore } from "@/lib/store";
+import { comfortFor } from "@/lib/voice";
 import { Chip } from "@/components/ui";
 
-const TYPES: { id: LibrarySearch["type"]; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "scale", label: "Five-note" },
-  { id: "arpeggio", label: "Arpeggios" },
-  { id: "lip-trill", label: "Lip trills" },
-  { id: "siren", label: "Sirens" },
-];
-
-const LEVELS: { id: "all" | Level; label: string }[] = [
-  { id: "all", label: "Any height" },
-  { id: "beginner", label: "Easier" },
-  { id: "intermediate", label: "Middle" },
-  { id: "advanced", label: "Higher" },
-];
-
-const GROUPS: { type: Exclude<LibrarySearch["type"], "all">; title: string; copy: string }[] = [
-  { type: "scale", title: "Five-note scales", copy: "Do–re–mi–fa–sol and back. The daily range builder." },
-  { type: "arpeggio", title: "Major arpeggios", copy: "Root, third, fifth, octave. One voice, the whole chord." },
-  { type: "lip-trill", title: "Lip trills", copy: "Same degrees, loose lips. Airflow without gripping." },
-  { type: "siren", title: "Chromatic sirens", copy: "A smooth slide through every semitone, up and down an octave." },
-];
-
 export type LibrarySearch = {
-  type: "all" | "scale" | "arpeggio" | "lip-trill" | "siren";
+  type: "all" | PracticeType;
   level: "all" | Level;
+  root?: number;
+  span?: number;
+  vowel?: Vowel;
+  repeats?: number;
+  hold?: number;
 };
 
 export function LibraryScreen({
@@ -37,67 +38,302 @@ export function LibraryScreen({
   search: LibrarySearch;
   onSearch: (next: LibrarySearch) => void;
 }) {
-  const visible = EXERCISES.filter((ex) => {
-    if (search.type !== "all" && ex.type !== search.type) return false;
-    if (search.level !== "all" && ex.level !== search.level) return false;
-    return true;
-  });
+  const hydrated = useStore((s) => s.hydrated);
+  const voice = useStore((s) => s.voice);
+  const comfort = voice ? comfortFor(voice.type) : null;
 
   return (
     <div className="px-4 pt-6 md:px-10 md:pt-10">
-      <h1 className="font-display text-4xl leading-tight md:text-5xl">Exercise library</h1>
-      <p className="mt-2 max-w-prose text-sm text-muted">
-        Every pattern has a target pitch in time. Pick a comfortable octave, then sing it or play it.
-      </p>
-      <div className="mt-5 flex gap-2 overflow-x-auto pb-1">
-        {TYPES.map((type) => (
-          <Chip
-            key={type.id}
-            active={search.type === type.id}
-            onClick={() => onSearch({ ...search, type: type.id })}
-          >
-            {type.label}
-          </Chip>
-        ))}
-      </div>
-      <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-        {LEVELS.map((level) => (
-          <Chip
-            key={level.id}
-            active={search.level === level.id}
-            onClick={() => onSearch({ ...search, level: level.id })}
-          >
-            {level.label}
-          </Chip>
-        ))}
-      </div>
-
-      {GROUPS.filter((g) => search.type === "all" || search.type === g.type).map((group) => {
-        const rows = visible.filter((ex) => ex.type === group.type);
-        if (!rows.length) return null;
-        return (
-          <section key={group.type} className="mt-8">
-            <h2 className="font-display text-2xl">{group.title}</h2>
-            <p className="mt-1 text-sm text-muted">{group.copy}</p>
-            <ul className="mt-3 divide-y divide-line border-y border-line">
-              {rows.map((ex) => (
-                <li key={ex.id}>
-                  <Link to="/practice/$id" params={{ id: ex.id }} className="flex min-h-14 items-center gap-3 py-3">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{ex.name}</span>
-                      <span className="block text-sm text-muted">
-                        {exerciseSpan(ex)} · {levelLabel(ex.level)} · {(totalDuration(ex.notes) / 1000).toFixed(1)}s
-                      </span>
-                    </span>
-                    <span className="text-sm text-primary">Practice</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
-      {visible.length === 0 ? <p className="mt-8 text-sm text-muted">Nothing in that corner of the library.</p> : null}
+      {search.type === "all" ? (
+        <Catalog comfort={comfort} onSearch={onSearch} />
+      ) : hydrated ? (
+        <Setup search={search} comfort={comfort} onSearch={onSearch} />
+      ) : (
+        <p className="text-sm text-muted">Reading the saved voice…</p>
+      )}
     </div>
   );
+}
+
+function Catalog({
+  comfort,
+  onSearch,
+}: {
+  comfort: { label: string; names: string } | null;
+  onSearch: (next: LibrarySearch) => void;
+}) {
+  return (
+    <>
+      <h1 className="font-display text-4xl leading-tight md:text-5xl">Exercise library</h1>
+      <p className="mt-2 max-w-prose text-sm text-muted">
+        Pick a pattern, then set the starting note, the range, and the tempo.
+      </p>
+      {comfort ? (
+        <p className="mt-4 max-w-prose rounded-2xl border border-primary bg-surface px-4 py-3 text-sm">
+          <span className="font-medium">{comfort.label}</span>
+          <span className="text-muted"> · comfortable range {comfort.names}. Setup starts inside it.</span>
+        </p>
+      ) : (
+        <p className="mt-4 max-w-prose rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-muted">
+          No voice type yet.{" "}
+          <Link to="/voice" className="text-primary">
+            Name your voice
+          </Link>{" "}
+          and the starting note will land in that range.
+        </p>
+      )}
+      <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {PRACTICE_TYPES.map((item) => (
+          <li key={item.id}>
+            <button
+              type="button"
+              onClick={() => onSearch({ type: item.id, level: "all" })}
+              className="h-full w-full rounded-2xl border border-line bg-surface p-4 text-left"
+            >
+              <span className="block font-medium">{item.label}</span>
+              <span className="mt-1 block text-sm text-muted">{item.copy}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Setup({
+  search,
+  comfort,
+  onSearch,
+}: {
+  search: LibrarySearch;
+  comfort: ReturnType<typeof comfortFor> | null;
+  onSearch: (next: LibrarySearch) => void;
+}) {
+  const meta = PRACTICE_TYPES.find((item) => item.id === search.type) ?? PRACTICE_TYPES[0];
+  const type = meta.id;
+  const base = defaultSetup(type, comfort);
+  const choices = spanChoices(type);
+  const span = choices.some((item) => item.value === search.span) ? (search.span as number) : base.span;
+  const vowel = VOWELS.some((item) => item.id === search.vowel) ? (search.vowel as Vowel) : base.vowel;
+  const repeats = search.repeats === 2 || search.repeats === 3 ? search.repeats : 1;
+  const holdMs = HOLDS.includes(search.hold as (typeof HOLDS)[number]) ? (search.hold as number) : base.holdMs;
+  const setup: PracticeSetup = {
+    type,
+    root: search.root ?? base.root,
+    level: search.level === "all" ? base.level : search.level,
+    span,
+    vowel,
+    repeats,
+    holdMs,
+  };
+  const exercise = composeExercise(setup);
+  const extent = patternExtent(setup);
+  const startOutside = comfort ? setup.root < comfort.low || setup.root > comfort.high : false;
+  const topOutside = comfort ? extent.high > comfort.high || extent.low < comfort.low : false;
+  const notes = noteGroups(comfort);
+  const patch = (next: Partial<LibrarySearch>) => onSearch({ ...search, type, ...next });
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onSearch({ type: "all", level: "all" })}
+        className="inline-flex min-h-11 items-center gap-1 text-sm text-muted"
+      >
+        <ChevronLeft className="h-4 w-4" aria-hidden />
+        All exercises
+      </button>
+      <h1 className="mt-2 font-display text-4xl leading-tight md:text-5xl">{meta.label}</h1>
+      <p className="mt-2 max-w-prose text-sm text-muted">{meta.copy}</p>
+      {comfort ? (
+        <p className="mt-4 max-w-xl rounded-2xl border border-primary bg-surface px-4 py-3 text-sm">
+          <span className="font-medium text-primary">Comfortable · {comfort.label}</span>
+          <span className="text-muted"> · {comfort.names}. Other notes are a stretch.</span>
+        </p>
+      ) : (
+        <p className="mt-4 max-w-xl text-sm text-muted">
+          <Link to="/voice" className="text-primary">
+            Name your voice
+          </Link>{" "}
+          to mark a comfortable range. Every note is available until then.
+        </p>
+      )}
+
+      <div className="mt-6 max-w-xl border-t border-line">
+        <label className="block border-b border-line py-4">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="font-medium">Starting note</span>
+            {comfort ? (
+              <span className={startOutside ? "text-sm font-medium text-clay" : "text-sm font-medium text-primary"}>
+                {startOutside ? "Stretch" : "In range"}
+              </span>
+            ) : null}
+          </span>
+          <span className="mt-1 block text-sm text-muted">The first pitch you sing. Half steps are included.</span>
+          <select
+            aria-label="Starting note"
+            className="mt-3 w-full min-h-11 rounded-full border border-line bg-surface px-4 text-sm font-medium"
+            value={setup.root}
+            onChange={(event) => patch({ root: Number(event.target.value) })}
+          >
+            {comfort ? (
+              <>
+                <optgroup label={`Comfortable for ${comfort.label}`}>
+                  {notes.comfortable.map((midi) => (
+                    <option key={midi} value={midi}>
+                      {midiToName(midi)}
+                    </option>
+                  ))}
+                </optgroup>
+                {notes.below.length ? (
+                  <optgroup label="Stretch · below">
+                    {notes.below.map((midi) => (
+                      <option key={midi} value={midi}>
+                        {midiToName(midi)} · stretch
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+                {notes.above.length ? (
+                  <optgroup label="Stretch · above">
+                    {notes.above.map((midi) => (
+                      <option key={midi} value={midi}>
+                        {midiToName(midi)} · stretch
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+              </>
+            ) : (
+              notes.all.map((midi) => (
+                <option key={midi} value={midi}>
+                  {midiToName(midi)}
+                </option>
+              ))
+            )}
+          </select>
+        </label>
+
+        <label className="block border-b border-line py-4">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="font-medium">Range</span>
+            <span className={topOutside ? "text-sm font-medium text-clay" : "text-sm font-medium text-primary"}>
+              {extent.low === extent.high ? midiToName(extent.low) : `${midiToName(extent.low)}–${midiToName(extent.high)}`}
+              {comfort ? (topOutside ? " · stretch" : " · in range") : ""}
+            </span>
+          </span>
+          <span className="mt-1 block text-sm text-muted">
+            {type === "messa" ? "One pitch. The length is how long the swell lasts." : "How far the pattern climbs from the start."}
+          </span>
+          {type === "messa" ? (
+            <select
+              aria-label="Hold length"
+              className="mt-3 w-full min-h-11 rounded-full border border-line bg-surface px-4 text-sm font-medium"
+              value={setup.holdMs}
+              onChange={(event) => patch({ hold: Number(event.target.value) })}
+            >
+              {HOLDS.map((ms) => (
+                <option key={ms} value={ms}>
+                  {ms / 1000} seconds
+                </option>
+              ))}
+            </select>
+          ) : (
+            <select
+              aria-label="Range"
+              className="mt-3 w-full min-h-11 rounded-full border border-line bg-surface px-4 text-sm font-medium"
+              value={setup.span}
+              onChange={(event) => patch({ span: Number(event.target.value) })}
+            >
+              {choices.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </label>
+
+        <fieldset className="border-b border-line py-4">
+          <legend className="font-medium">Tempo</legend>
+          <p className="mt-1 text-sm text-muted">How long each note is held.</p>
+          <div className="mt-3 flex gap-2">
+            {TEMPOS.map((tempo) => (
+              <Chip key={tempo.id} active={setup.level === tempo.id} onClick={() => patch({ level: tempo.id })}>
+                {tempo.label}
+              </Chip>
+            ))}
+          </div>
+        </fieldset>
+
+        {type === "lip-trill" ? (
+          <p className="border-b border-line py-4 text-sm text-muted">The sound is the lip trill, so there is no vowel to set.</p>
+        ) : (
+          <fieldset className="border-b border-line py-4">
+            <legend className="font-medium">Vowel</legend>
+            <div className="mt-3 flex gap-2">
+              {VOWELS.map((item) => (
+                <Chip key={item.id} active={setup.vowel === item.id} onClick={() => patch({ vowel: item.id })}>
+                  {item.label}
+                </Chip>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
+        <fieldset className="border-b border-line py-4">
+          <legend className="font-medium">Repeats</legend>
+          <div className="mt-3 flex gap-2">
+            {[1, 2, 3].map((count) => (
+              <Chip key={count} active={setup.repeats === count} onClick={() => patch({ repeats: count })}>
+                {count === 1 ? "Once" : `${count} times`}
+              </Chip>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+
+      <div className="mt-6 max-w-xl rounded-2xl border border-line bg-surface p-4">
+        <p className="text-sm text-muted">This take</p>
+        <p className="mt-1 font-display text-3xl">{exercise.name}</p>
+        <p className="mt-2 text-sm">
+          {(totalDuration(exercise.notes) / 1000).toFixed(1)}s
+          {comfort ? (
+            <span className={topOutside ? "text-clay" : "text-primary"}>
+              {topOutside ? " · reaches outside the comfortable range" : " · stays inside the comfortable range"}
+            </span>
+          ) : null}
+        </p>
+        {comfort && (setup.root !== base.root || setup.span !== base.span) ? (
+          <button
+            type="button"
+            className="mt-3 text-sm text-primary"
+            onClick={() => patch({ root: base.root, span: base.span, level: base.level })}
+          >
+            Reset to the comfortable start
+          </button>
+        ) : null}
+      </div>
+
+      <Link
+        to="/practice/$id"
+        params={{ id: exercise.id }}
+        className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-primary px-6 text-lg font-medium text-ink"
+      >
+        Begin
+      </Link>
+    </>
+  );
+}
+
+function noteGroups(comfort: { low: number; high: number } | null) {
+  const all: number[] = [];
+  for (let midi = NOTE_LOW; midi <= NOTE_HIGH; midi += 1) all.push(midi);
+  if (!comfort) return { all, comfortable: all, below: [] as number[], above: [] as number[] };
+  return {
+    all,
+    comfortable: all.filter((midi) => midi >= comfort.low && midi <= comfort.high),
+    below: all.filter((midi) => midi < comfort.low),
+    above: all.filter((midi) => midi > comfort.high),
+  };
 }

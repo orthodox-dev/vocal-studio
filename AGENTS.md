@@ -5,6 +5,30 @@ Grok Build, in an isolated Linux sandbox; read it fully before writing code.
 Prompts are often short and casual — read intent generously and ship a
 **playable / demo-quality** product.
 
+## Stage commits
+
+When B asks to commit completed stages, update the markdown in that same commit, or in the commit immediately after. Do not leave the docs behind the code.
+
+- In `FEATURES.md`, mark each stage closed or open so the status matches what is implemented.
+- In `AGENTS.md`, record the branch, stack, what is done, what is next, and any deferred work.
+
+A new agent must be able to continue from these files alone.
+
+## Project state
+
+Branch is `bot-vocal-studio`. Cantara is a TanStack Start, React, and Tailwind vocal trainer. Pitch and lyrics stay on the device. Auth and the database stay off.
+
+Stages 1–4 are done. Resume at stage 5 in `FEATURES.md` (play the new pitch while dragging a note). Stages 6–9 are still open.
+
+- Stage 1, closed: five themes, Sunny morning by default. Commit `49c8366`.
+- Stage 2, closed: voice-aware exercise library. A category opens a setup for starting note, range, tempo, vowel, and repeats. Comfortable notes are the default. Notes outside that range are marked as a stretch.
+- Stage 3, closed: one bar of count-in so the first note lands on beat one, plus a quiet metronome during the take that is not saved into the line. Commit `c6206ff`.
+- Stage 4, closed: on-device whisper.cpp writes sung words into the note fields when recognition finishes, including after Stop. Commit `2846010`. English, Arabic, and Spanish. Weights are local. The singer can edit a word. Sliding a word under a different note is deferred to stage 6.
+
+Do not start stage 5 until you have read `FEATURES.md`. Do not add word sliding before stage 6.
+
+On Windows, run `npx vite dev --host 127.0.0.1 --port 8080`. `npm run dev` fails here because `scripts/with-app-env.mjs` cannot spawn `vite`.
+
 **Depth lives in `.grok/references/*.md`**, read on demand as skills load
 theirs; the rules below name the file to open at each point it matters.
 

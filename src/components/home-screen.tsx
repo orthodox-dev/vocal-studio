@@ -109,7 +109,7 @@ export function HomeScreen() {
 
       <section className="mt-8">
         <h2 className="font-display text-2xl">Patterns</h2>
-        <p className="mt-1 text-sm text-muted">Five-note scales, arpeggios, lip trills, and chromatic sirens.</p>
+        <p className="mt-1 text-sm text-muted">Pick a pattern, then set the starting note, the range, and the tempo.</p>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <PatternLink type="scale" icon={<Music2 className="h-5 w-5" />} title="Five-note" copy="Do to sol and home." />
           <PatternLink type="arpeggio" icon={<AudioLines className="h-5 w-5" />} title="Arpeggios" copy="Root, third, fifth, octave." />
