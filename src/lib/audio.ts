@@ -1,6 +1,42 @@
+import { countInSchedule } from "@/lib/count-in";
 import { midiToHz, type TargetNote } from "@/lib/music";
 
 let shared: AudioContext | null = null;
+let outputTrim: GainNode | null = null;
+
+/**
+ * Linear makeup on every tone and click. 3× is +9.5 dB.
+ * Streaming playback (Spotify, YouTube) targets about −14 LUFS for a full mix,
+ * which is too quiet for one practice tone. A full-scale sine is already about
+ * −3 LUFS, so the ceiling here is just under 0 dBFS: the 3× bus feeds a tanh
+ * soft clip. At the 35% slider default that is about 2.6× the old level after
+ * the clip; at 100% clicks land near −3 dBFS instead of −11 dBFS.
+ */
+export const OUTPUT_GAIN = 3;
+
+function softClipCurve() {
+  const samples = 2048;
+  const curve = new Float32Array(samples);
+  for (let i = 0; i < samples; i++) {
+    const x = (i / (samples - 1)) * 2 - 1;
+    curve[i] = Math.tanh(x);
+  }
+  return curve;
+}
+
+function outputNode() {
+  const ctx = getAudioContext();
+  if (outputTrim && outputTrim.context === ctx) return outputTrim;
+  const trim = ctx.createGain();
+  trim.gain.value = OUTPUT_GAIN;
+  const clip = ctx.createWaveShaper();
+  clip.curve = softClipCurve();
+  clip.oversample = "2x";
+  trim.connect(clip);
+  clip.connect(ctx.destination);
+  outputTrim = trim;
+  return trim;
+}
 
 export function getAudioContext() {
   if (typeof window === "undefined") {
@@ -22,6 +58,7 @@ export async function resumeAudio() {
 export function closeAudio() {
   if (shared && shared.state !== "closed") void shared.close();
   shared = null;
+  outputTrim = null;
 }
 
 /** Short sung-tone reference: a few harmonics, scheduled on the shared context. */
@@ -30,7 +67,7 @@ export function playReference(notes: TargetNote[], a4: number, when: number, gai
   const master = ctx.createGain();
   const level = Number.isFinite(gain) ? gain : 0.35;
   master.gain.value = level;
-  master.connect(ctx.destination);
+  master.connect(outputNode());
   const oscs: OscillatorNode[] = [];
   let t = when;
 
@@ -52,10 +89,19 @@ export function playReference(notes: TargetNote[], a4: number, when: number, gai
           osc.frequency.exponentialRampToValueAtTime(endF, t + Math.max(0.05, dur));
         }
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(amp, t + 0.028);
-        const releaseAt = t + Math.max(0.06, dur - 0.04);
-        g.gain.setValueAtTime(amp, releaseAt);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        if (note.shape === "swell") {
+          const mid = t + dur * 0.5;
+          g.gain.exponentialRampToValueAtTime(amp, Math.max(t + 0.08, mid));
+          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        } else if (note.shape === "staccato") {
+          g.gain.exponentialRampToValueAtTime(amp, t + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(0.14, Math.max(0.06, dur * 0.4)));
+        } else {
+          g.gain.exponentialRampToValueAtTime(amp, t + 0.028);
+          const releaseAt = t + Math.max(0.06, dur - 0.04);
+          g.gain.setValueAtTime(amp, releaseAt);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        }
         osc.connect(g);
         g.connect(master);
         osc.start(t);
@@ -84,12 +130,137 @@ export function playReference(notes: TargetNote[], a4: number, when: number, gai
   };
 }
 
+export { countInSchedule } from "@/lib/count-in";
+
+const CLICK_ACCENT = 1568;
+const CLICK_BEAT = 1046.5;
+
+/** True when a mic frame is the metronome click rather than a sung or played note. */
+export function isClickTone(hz: number) {
+  if (!(hz > 0)) return false;
+  const near = (tone: number) => Math.abs(1200 * Math.log2(hz / tone)) < 45;
+  return near(CLICK_ACCENT) || near(CLICK_BEAT);
+}
+
+function scheduleClick(at: number, accent: boolean, volume: number) {
+  if (!(volume > 0)) return () => {};
+  const ctx = getAudioContext();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(accent ? CLICK_ACCENT : CLICK_BEAT, at);
+  const peak = Math.max(0.0002, (accent ? 0.28 : 0.16) * volume);
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(peak, at + 0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.045);
+  osc.connect(gain);
+  gain.connect(outputNode());
+  osc.start(at);
+  osc.stop(at + 0.06);
+  return () => {
+    try {
+      osc.stop();
+    } catch {
+      /* already stopped */
+    }
+  };
+}
+
+/** One bar of clicks, then `onRecord` at the following beat one. */
+export function startCountIn(options: {
+  beats: number;
+  bpm: number;
+  volume?: number;
+  onBeat: (beat: number) => void;
+  onRecord: () => void;
+}) {
+  const ctx = getAudioContext();
+  const volume = Number.isFinite(options.volume) ? (options.volume ?? 0.35) : 0.35;
+  const start = ctx.currentTime + 0.08;
+  const { clicks, recordAt } = countInSchedule(options.beats, options.bpm, start);
+  const stops: Array<() => void> = [];
+  const timers: number[] = [];
+  let cancelled = false;
+  clicks.forEach((time, index) => {
+    stops.push(scheduleClick(time, index === 0, volume));
+    const delay = Math.max(0, (time - ctx.currentTime) * 1000);
+    timers.push(
+      window.setTimeout(() => {
+        if (!cancelled) options.onBeat(index + 1);
+      }, delay),
+    );
+  });
+  const recordDelay = Math.max(0, (recordAt - ctx.currentTime) * 1000);
+  timers.push(
+    window.setTimeout(() => {
+      if (!cancelled) options.onRecord();
+    }, recordDelay),
+  );
+  return {
+    recordAt,
+    cancel() {
+      if (cancelled) return;
+      cancelled = true;
+      for (const timer of timers) window.clearTimeout(timer);
+      for (const stop of stops) stop();
+    },
+  };
+}
+
+/** Looping practice click. Each bar uses the count-in grid; beat one is the accent. */
+export function startMetronome(options: {
+  getBeats: () => number;
+  getBpm: () => number;
+  getVolume: () => number;
+  onBeat: (beat: number) => void;
+  /** Audio-clock time of the first beat one. Defaults to a short moment from now. */
+  startAt?: number;
+  onSchedule?: (audioTime: number) => void;
+}) {
+  const ctx = getAudioContext();
+  let cancelled = false;
+  const timers: number[] = [];
+  const stops: Array<() => void> = [];
+
+  const armBar = (startSec: number) => {
+    if (cancelled) return;
+    const { clicks, recordAt } = countInSchedule(options.getBeats(), options.getBpm(), startSec);
+    const volume = options.getVolume();
+    clicks.forEach((time, index) => {
+      options.onSchedule?.(time);
+      stops.push(scheduleClick(time, index === 0, volume));
+      const delay = Math.max(0, (time - ctx.currentTime) * 1000);
+      timers.push(
+        window.setTimeout(() => {
+          if (!cancelled) options.onBeat(index + 1);
+        }, delay),
+      );
+    });
+    const nextDelay = Math.max(0, (recordAt - ctx.currentTime) * 1000);
+    timers.push(
+      window.setTimeout(() => {
+        if (!cancelled) armBar(recordAt);
+      }, nextDelay),
+    );
+  };
+
+  armBar(options.startAt ?? ctx.currentTime + 0.08);
+  return {
+    cancel() {
+      if (cancelled) return;
+      cancelled = true;
+      for (const timer of timers) window.clearTimeout(timer);
+      for (const stop of stops) stop();
+    },
+  };
+}
+
 export function startTone(hz: number, gain = 0.35) {
   const ctx = getAudioContext();
   const master = ctx.createGain();
   const level = Number.isFinite(gain) ? gain : 0.35;
   master.gain.value = level * 0.75;
-  master.connect(ctx.destination);
+  master.connect(outputNode());
   const oscs: OscillatorNode[] = [];
   [1, 2, 3].forEach((partial, i) => {
     const osc = ctx.createOscillator();

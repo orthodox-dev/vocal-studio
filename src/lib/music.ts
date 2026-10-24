@@ -4,6 +4,8 @@ export type TargetNote = {
   durationMs: number;
   label: string;
   lyric?: string;
+  /** swell: crescendo then decrescendo. staccato: a short attack. */
+  shape?: "swell" | "staccato";
 };
 
 const NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"] as const;

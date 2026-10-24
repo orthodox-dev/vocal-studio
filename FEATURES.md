@@ -13,7 +13,7 @@ Run locally on Windows with `npx vite dev --host 127.0.0.1 --port 8080` (`npm ru
 
 ## 2. Expanded capture exercise library
 
-Go beyond 5-note scales and simple arpeggios. Install each as a selectable practice module that transposes up or down by half steps.
+Go beyond 5-note scales and simple arpeggios. Each pattern is a category. Choosing one opens a setup — starting note, range, tempo, vowel, and repeats — instead of a list of every key. The starting note defaults inside the saved voice type’s comfortable range (bass E2–E4, baritone G2–G4, tenor C3–C5, alto F3–F5, mezzo A3–A5, soprano C4–C6). Notes outside that range stay available and are marked as a stretch.
 
 - Octave arpeggio (1-3-5-8-5-3-1)
 - Octave slide
@@ -29,11 +29,11 @@ Go beyond 5-note scales and simple arpeggios. Install each as a selectable pract
 
 Sources: NATS music theater resources (https://www.nats.org/Music_Theater_-_Resources.html), Singing Success (https://singingsuccess.com/voice-scales-for-singers/), Petersen Voice Studio on the Rossini scale (https://petersenvoicestudio.com/2014/01/24/the-rossini-scale/), Elizabeth Parcells daily exercises (https://www.elizabethparcells.com/interviews/Daily%20Vocal%20Exercises.pdf).
 
-## 3. Recording countdown with metronome
+## 3. Recording countdown with metronome — closed
 
 - Before recording, play a count-in (one bar of metronome clicks) synced to the tempo and time signature.
 - The first sung note must land on beat one of the first bar.
-- Current bug: recording starts too soon.
+- Optional metronome during the take: quiet clicks stay on that same grid while recording. They are playback only. They are not stored in the line, and a microphone frame that is just the click pitch is dropped.
 
 ## 4. Lyric capture
 
