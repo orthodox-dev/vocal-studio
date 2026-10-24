@@ -133,6 +133,27 @@ export function createLyricEar(
   };
 }
 
+export function lyricWords(lyric: string | undefined) {
+  return (lyric ?? "").split(/\s+/).filter(Boolean);
+}
+
+/** Move one sung word from one note onto another. Rests are not targets. */
+export function slideLyricWord(notes: TargetNote[], from: number, wordIndex: number, to: number): TargetNote[] {
+  if (from === to || from < 0 || to < 0 || from >= notes.length || to >= notes.length) return notes;
+  if (notes[to].midi <= 0) return notes;
+  const source = lyricWords(notes[from].lyric);
+  if (wordIndex < 0 || wordIndex >= source.length) return notes;
+  const word = source[wordIndex];
+  const remaining = source.filter((_, index) => index !== wordIndex);
+  const target = lyricWords(notes[to].lyric);
+  target.push(word);
+  return notes.map((note, index) => {
+    if (index === from) return { ...note, lyric: remaining.join(" ") };
+    if (index === to) return { ...note, lyric: target.join(" ") };
+    return note;
+  });
+}
+
 export function applyLyrics(notes: TargetNote[], words: HeardWord[]): TargetNote[] {
   if (!words.length) return notes;
   const pitched = notes.map((note, index) => ({ note, index })).filter((item) => item.note.midi > 0);

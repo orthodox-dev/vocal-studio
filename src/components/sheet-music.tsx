@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { previewMidi, resumeAudio, stopPitchPreview } from "@/lib/audio";
+import { dragDurationMs, stepDurationMs } from "@/lib/duration-grid";
+import { lyricWords, slideLyricWord } from "@/lib/lyrics";
 import { midiToName, type TargetNote } from "@/lib/music";
 import { useStore } from "@/lib/store";
 import {
@@ -36,6 +38,7 @@ type Props = {
 
 type Placed = { glyph: Glyph; x: number };
 type Hit = { sourceIndex: number; x: number; y: number; rest: boolean };
+type WordHit = { sourceIndex: number; wordIndex: number; word: string; x: number; y: number };
 
 export function SheetMusic({
   notes,
@@ -54,6 +57,7 @@ export function SheetMusic({
   const notesRef = useRef(notes);
   const onChangeRef = useRef(onChange);
   const stopDrag = useRef<(() => void) | null>(null);
+  const [wordDrag, setWordDrag] = useState<{ word: string; x: number; y: number; over: number | null } | null>(null);
   notesRef.current = notes;
   onChangeRef.current = onChange;
 
@@ -110,6 +114,7 @@ export function SheetMusic({
   const staffStroke = look === "paper" ? "var(--paper-line)" : "var(--muted)";
   const barStroke = look === "paper" ? "var(--paper-ink)" : "var(--fg)";
   const hits: Hit[] = [];
+  const wordHits: WordHit[] = [];
 
   const beginDrag = (event: ReactPointerEvent<HTMLButtonElement>, sourceIndex: number) => {
     if (!canEdit) return;
@@ -121,7 +126,7 @@ export function SheetMusic({
     const startX = event.clientX;
     const startY = event.clientY;
     const stepPx = step;
-    const quarterMs = quarter;
+    const quarterMs = Math.max(80, quarter);
     const a4 = useStore.getState().settings.a4;
     let mode: "pitch" | "len" | null = null;
     let sounded: number | null = null;
@@ -159,7 +164,7 @@ export function SheetMusic({
         );
         return;
       }
-      const durationMs = Math.max(160, Math.round(origin.durationMs + (dx / 36) * quarterMs));
+      const durationMs = dragDurationMs(origin.durationMs, dx, quarterMs);
       if (current[sourceIndex].durationMs === durationMs) return;
       onChangeRef.current?.(current.map((note, index) => (index === sourceIndex ? { ...origin, durationMs } : note)));
     };
@@ -192,8 +197,71 @@ export function SheetMusic({
       previewMidi(midi, useStore.getState().settings.a4, useStore.getState().settings.volume ?? 0.35, 420);
       return;
     }
-    const durationMs = Math.max(160, Math.round(origin.durationMs + sign * quarter * 0.5));
+    const durationMs = stepDurationMs(origin.durationMs, sign > 0 ? 1 : -1, Math.max(80, quarter));
     onChangeRef.current(notesRef.current.map((note, index) => (index === sourceIndex ? { ...origin, durationMs } : note)));
+  };
+
+  const noteIndexAt = (clientX: number, clientY: number) => {
+    const nodes = document.elementsFromPoint(clientX, clientY);
+    for (const node of nodes) {
+      if (!(node instanceof Element)) continue;
+      const hostNode = node.closest("[data-note-index]");
+      if (!hostNode) continue;
+      const index = Number(hostNode.getAttribute("data-note-index"));
+      if (Number.isInteger(index)) return index;
+    }
+    const root = host.current;
+    if (!root) return null;
+    let bestIndex: number | null = null;
+    let bestDist = 52;
+    for (const el of root.querySelectorAll("[data-note-index]")) {
+      const rect = el.getBoundingClientRect();
+      const dist = Math.hypot(clientX - (rect.left + rect.width / 2), clientY - (rect.top + rect.height / 2));
+      const index = Number(el.getAttribute("data-note-index"));
+      if (!Number.isInteger(index) || dist > bestDist) continue;
+      bestDist = dist;
+      bestIndex = index;
+    }
+    return bestIndex;
+  };
+
+  const beginWordDrag = (event: ReactPointerEvent<HTMLButtonElement>, sourceIndex: number, wordIndex: number) => {
+    if (!canEdit) return;
+    const origin = notesRef.current[sourceIndex];
+    const word = lyricWords(origin?.lyric)[wordIndex];
+    if (!word) return;
+    event.preventDefault();
+    event.stopPropagation();
+    stopDrag.current?.();
+    const move = (e: PointerEvent) => {
+      const over = noteIndexAt(e.clientX, e.clientY);
+      const note = over == null ? null : notesRef.current[over];
+      const target = over != null && over !== sourceIndex && note && note.midi > 0 ? over : null;
+      setWordDrag({ word, x: e.clientX, y: e.clientY, over: target });
+    };
+    let done = false;
+    const finish = (e: PointerEvent | null) => {
+      if (done) return;
+      done = true;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      if (e) {
+        const over = noteIndexAt(e.clientX, e.clientY);
+        const note = over == null ? null : notesRef.current[over];
+        if (over != null && over !== sourceIndex && note && note.midi > 0) {
+          onChangeRef.current?.(slideLyricWord(notesRef.current, sourceIndex, wordIndex, over));
+        }
+      }
+      setWordDrag(null);
+      if (stopDrag.current === cancel) stopDrag.current = null;
+    };
+    const up = (e: PointerEvent) => finish(e);
+    const cancel = () => finish(null);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    stopDrag.current = cancel;
   };
 
   return (
@@ -266,6 +334,11 @@ export function SheetMusic({
                           y: glyphY,
                           rest: item.glyph.rest,
                         });
+                        if (!item.glyph.tieFrom && !item.glyph.rest) {
+                          const words = lyricWords(notes[item.glyph.sourceIndex]?.lyric);
+                          const headX = item.x + (item.glyph.sharp ? 7 : 0);
+                          wordHits.push(...placeWords(words, headX, middle + lyricDrop, item.glyph.sourceIndex));
+                        }
                       }
                       return (
                         <NoteGlyph
@@ -276,7 +349,7 @@ export function SheetMusic({
                           clef={clef}
                           step={step}
                           active={item.glyph.sourceIndex === activeIndex}
-                          lyric={item.glyph.tieFrom ? "" : notes[item.glyph.sourceIndex]?.lyric ?? ""}
+                          lyric={canEdit || item.glyph.tieFrom ? "" : notes[item.glyph.sourceIndex]?.lyric ?? ""}
                           lyricDrop={lyricDrop}
                           look={look}
                         />
@@ -314,8 +387,13 @@ export function SheetMusic({
           <button
             key={`${hit.sourceIndex}-${index}`}
             type="button"
-            aria-label={hit.rest ? "Rest. Drag sideways to change its length." : `${name}. Drag up or down to change the pitch. Each new pitch plays. Sideways changes the length.`}
-            className="absolute z-10 touch-none rounded-full bg-transparent"
+            data-note-index={hit.sourceIndex}
+            aria-label={
+              hit.rest
+                ? "Rest. Drag sideways and the length snaps to a whole, half, quarter, eighth, or sixteenth."
+                : `${name}. Drag up or down to change the pitch. Each new pitch plays. Sideways snaps the length to a whole, half, quarter, eighth, or sixteenth.`
+            }
+            className={`absolute z-10 touch-none rounded-full bg-transparent ${wordDrag?.over === hit.sourceIndex ? "outline outline-2 outline-primary" : ""}`}
             style={{ left: hit.x - 16, top: hit.y - 14, width: 32, height: 28 }}
             onPointerDown={(event) => beginDrag(event, hit.sourceIndex)}
             onKeyDown={(event) => {
@@ -336,10 +414,31 @@ export function SheetMusic({
           />
         );
       })}
+      {wordHits.map((hit) => (
+        <button
+          key={`${hit.sourceIndex}-${hit.wordIndex}-${hit.word}`}
+          type="button"
+          data-note-index={hit.sourceIndex}
+          aria-label={`Drag ${hit.word} onto another note`}
+          className="absolute z-20 -translate-x-1/2 touch-none rounded-md px-1 py-1 text-[13px] leading-none"
+          style={{ left: hit.x, top: hit.y - 18 }}
+          onPointerDown={(event) => beginWordDrag(event, hit.sourceIndex, hit.wordIndex)}
+        >
+          {hit.word}
+        </button>
+      ))}
+      {wordDrag ? (
+        <div
+          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 rounded-md bg-surface px-2 py-1 text-sm text-fg shadow"
+          style={{ left: wordDrag.x, top: wordDrag.y }}
+        >
+          {wordDrag.word}
+        </div>
+      ) : null}
       <p className={`px-4 pb-3 text-sm ${look === "paper" ? "opacity-80" : "text-muted"}`}>
         {manuscript
           ? canEdit
-            ? "Drag a note up or down onto a name at the clef. Drag sideways to change its length. The chart below stays in step."
+            ? "Drag a note up or down onto a name at the clef. Drag sideways and the length snaps to a whole, half, quarter, eighth, or sixteenth. Drag a word onto another note."
             : lyricLine
               ? "Words land under the note you were singing. Play the line, then fix anything that missed."
               : "Note names sit beside the clef. Set the time, then sing. Words will write themselves under the notes."
@@ -399,6 +498,19 @@ function PitchNames({
       })}
     </g>
   );
+}
+
+function placeWords(words: string[], centerX: number, y: number, sourceIndex: number): WordHit[] {
+  if (!words.length) return [];
+  const widths = words.map((word) => Math.max(28, word.length * 8 + 8));
+  const total = widths.reduce((sum, width) => sum + width, 0) + Math.max(0, words.length - 1) * 4;
+  let cursor = centerX - total / 2;
+  return words.map((word, wordIndex) => {
+    const width = widths[wordIndex];
+    const hit = { sourceIndex, wordIndex, word, x: cursor + width / 2, y };
+    cursor += width + 4;
+    return hit;
+  });
 }
 
 function lyricOffset(notes: TargetNote[], clef: "treble" | "bass", step: number) {

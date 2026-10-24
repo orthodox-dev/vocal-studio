@@ -4,7 +4,7 @@ Planned features for the Cantara vocal trainer in this folder. Work on one featu
 
 When B asks to commit completed stages, update this file and `AGENTS.md` in that same commit, or immediately after. Mark each stage here closed or open to match the code. In `AGENTS.md`, record the branch, stack, done work, next work, and deferred items. The markdown must match the repo.
 
-**Handoff:** Stages 1–5 are closed. Start at stage 6.
+**Handoff:** Stages 1–6 are closed. Start at stage 7.
 
 Run locally on Windows with `npx vite dev --host 127.0.0.1 --port 8080` (`npm run dev` fails on Windows because `scripts/with-app-env.mjs` cannot spawn `vite`).
 
@@ -56,11 +56,10 @@ Includes the capture-page lyric request.
 
 - While dragging a note up or down on the staff or the pitch roll, the new pitch plays and holds until the drag ends. A sideways drag changes length or order and stays silent. Arrow up and arrow down play a short tone of the new pitch.
 
-## 6. Grid-based horizontal drag snapping
+## 6. Grid-based horizontal drag snapping — closed
 
-- Horizontal drag snaps to note-duration grid steps (whole, half, quarter, eighth, sixteenth) for both notes and rests.
-- Current bug: drag feels buggy and moves too fast.
-- Deferred from stage 4: let the singer slide a recognized word under a different note, together with this grid. Do not add word sliding before this stage.
+- A sideways drag on a note or a rest snaps to the duration grid: whole, half, quarter, eighth, or sixteenth. A short drag does not change the length. One full step moves to the next value, and it stops at a sixteenth and a whole. The other notes stay as they are.
+- A word under a note can be dragged onto another note.
 
 ## 7. End-to-end capture accuracy
 

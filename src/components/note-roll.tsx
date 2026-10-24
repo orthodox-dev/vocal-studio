@@ -1,14 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
-import {
-  PitchStage,
-  ROLL_GUTTER,
-  rollMap,
-  stageHeight,
-  type PitchBounds,
-  type StageBag,
-} from "@/components/pitch-stage";
+import { PitchStage, rollMap, stageHeight, type PitchBounds, type StageBag } from "@/components/pitch-stage";
 import { previewMidi, resumeAudio, stopPitchPreview } from "@/lib/audio";
+import { dragDurationMs, stepDurationMs } from "@/lib/duration-grid";
 import { midiToName, totalDuration, type TargetNote } from "@/lib/music";
+import { quarterMsFor } from "@/lib/notation";
 import { useStore } from "@/lib/store";
 
 type Props = {
@@ -58,6 +53,7 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
     snapshot: TargetNote[];
     span: number;
     sounded: number | null;
+    quarterMs: number;
     end: () => void;
   } | null>(null);
 
@@ -120,8 +116,8 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
       const dy = ev.clientY - gesture.startY;
       const map = rollMap(rect.width, rect.height, bounds, gesture.span);
       if (gesture.mode === "len") {
-        const grown = gesture.origin.durationMs + (dx / Math.max(1, rect.width - ROLL_GUTTER)) * gesture.span;
-        const durationMs = Math.max(180, Math.round(grown));
+        const durationMs = dragDurationMs(gesture.origin.durationMs, dx, gesture.quarterMs);
+        if (notesRef.current[gesture.index]?.durationMs === durationMs) return;
         commit(gesture.snapshot.map((note, i) => (i === gesture.index ? { ...note, durationMs } : note)));
         return;
       }
@@ -179,6 +175,7 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
       snapshot,
       span,
       sounded: null,
+      quarterMs: quarterMsFor(snapshot),
       end: up,
     };
     window.addEventListener("pointermove", move);
@@ -230,8 +227,12 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
                   if (!note) return;
                   if (event.key === "ArrowUp") nudge(item.index, note.midi + 1, note.durationMs);
                   if (event.key === "ArrowDown") nudge(item.index, note.midi - 1, note.durationMs);
-                  if (event.key === "ArrowRight") nudge(item.index, note.midi, note.durationMs + 100);
-                  if (event.key === "ArrowLeft") nudge(item.index, note.midi, Math.max(180, note.durationMs - 100));
+                  if (event.key === "ArrowRight") {
+                    nudge(item.index, note.midi, stepDurationMs(note.durationMs, 1, quarterMsFor(notesRef.current)));
+                  }
+                  if (event.key === "ArrowLeft") {
+                    nudge(item.index, note.midi, stepDurationMs(note.durationMs, -1, quarterMsFor(notesRef.current)));
+                  }
                   if (event.key === "Delete" || event.key === "Backspace") {
                     event.preventDefault();
                     commit(notesRef.current.filter((_, i) => i !== item.index));
@@ -254,7 +255,7 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
       {editable ? (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <p className="min-w-0 flex-1 text-sm text-muted">
-            Length and order live here too. Drag the right edge to match the note above, or sideways to reorder.
+            Length and order live here too. Drag the right edge and the length snaps to a whole, half, quarter, eighth, or sixteenth. Drag sideways to reorder.
           </p>
           <button
             type="button"
