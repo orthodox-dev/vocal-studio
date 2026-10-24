@@ -18,6 +18,8 @@ A new agent must be able to continue from these files alone.
 
 Branch is `bot-vocal-studio`. Cantara is a TanStack Start, React, and Tailwind vocal trainer. Pitch and lyrics stay on the device. Auth and the database stay off.
 
+Development, testing, and edits stay on `bot-vocal-studio`. `main` is production. After each new commit on `bot-vocal-studio`, tell B and ask whether to push those commits to `main`. Do not push to `main` unless B explicitly says to.
+
 Stages 1–5 are done. Resume at stage 6 in `FEATURES.md` (snap horizontal drags to the duration grid). Stages 7–9 are still open.
 
 - Stage 1, closed: five themes, Sunny morning by default. Commit `49c8366`.
