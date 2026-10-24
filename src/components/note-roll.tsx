@@ -7,7 +7,9 @@ import {
   type PitchBounds,
   type StageBag,
 } from "@/components/pitch-stage";
+import { previewMidi, resumeAudio, stopPitchPreview } from "@/lib/audio";
 import { midiToName, totalDuration, type TargetNote } from "@/lib/music";
+import { useStore } from "@/lib/store";
 
 type Props = {
   notes: TargetNote[];
@@ -55,7 +57,11 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
     origin: TargetNote;
     snapshot: TargetNote[];
     span: number;
+    sounded: number | null;
+    end: () => void;
   } | null>(null);
+
+  useEffect(() => () => drag.current?.end(), []);
 
   useEffect(() => {
     const el = host.current;
@@ -73,6 +79,10 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
   const lane = Math.max(32, ((height - frame.padY * 2) / Math.max(1, bounds.max - bounds.min)) * 0.9);
 
   const commit = (next: TargetNote[]) => onChange(next);
+
+  const hear = (midi: number, holdMs?: number) => {
+    previewMidi(midi, a4, useStore.getState().settings.volume ?? 0.35, holdMs);
+  };
 
   const nudge = (index: number, midi: number, durationMs: number) => {
     const current = notesRef.current[index];
@@ -92,6 +102,7 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
         };
       }),
     );
+    if (current.midi > 0 && clamped !== current.midi) hear(clamped, 420);
   };
 
   const pointerDown = (event: ReactPointerEvent<HTMLDivElement>, index: number, mode: "move" | "len") => {
@@ -100,16 +111,7 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
     event.stopPropagation();
     setSelected(index);
     const snapshot = notesRef.current.slice();
-    drag.current = {
-      index,
-      mode,
-      axis: mode === "len" ? "x" : null,
-      startX: event.clientX,
-      startY: event.clientY,
-      origin: snapshot[index],
-      snapshot,
-      span,
-    };
+    void resumeAudio();
     const move = (ev: PointerEvent) => {
       const gesture = drag.current;
       const rect = host.current?.getBoundingClientRect();
@@ -143,6 +145,10 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
               : note,
           ),
         );
+        if (gesture.sounded !== clamped) {
+          gesture.sounded = clamped;
+          hear(clamped);
+        }
       }
       if (gesture.axis === "x") {
         const next = indexAtTime(gesture.snapshot, map.tAt(ev.clientX - rect.left));
@@ -153,16 +159,31 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
       const gesture = drag.current;
+      if (gesture?.axis === "y") stopPitchPreview();
       if (gesture?.axis === "x" && dropRef.current != null) {
         commit(reorder(gesture.snapshot, gesture.index, dropRef.current));
       }
-      drag.current = null;
+      if (drag.current === gesture) drag.current = null;
       dropRef.current = null;
       setDrop(null);
     };
+    drag.current = {
+      index,
+      mode,
+      axis: mode === "len" ? "x" : null,
+      startX: event.clientX,
+      startY: event.clientY,
+      origin: snapshot[index],
+      snapshot,
+      span,
+      sounded: null,
+      end: up,
+    };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   };
 
   let cursor = 0;
@@ -192,7 +213,7 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
                 key={`${item.note.label}-${item.index}`}
                 role="slider"
                 tabIndex={0}
-                aria-label={`${item.note.midi ? item.note.label : "Rest"}. Drag up or down for pitch, sideways to reorder.`}
+                aria-label={`${item.note.midi ? item.note.label : "Rest"}. Drag up or down for pitch and you will hear it, sideways to reorder.`}
                 aria-valuemin={bounds.min}
                 aria-valuemax={bounds.max}
                 aria-valuenow={item.note.midi}

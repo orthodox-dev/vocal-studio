@@ -56,6 +56,7 @@ export async function resumeAudio() {
 }
 
 export function closeAudio() {
+  stopPitchPreview();
   if (shared && shared.state !== "closed") void shared.close();
   shared = null;
   outputTrim = null;
@@ -253,6 +254,49 @@ export function startMetronome(options: {
       for (const stop of stops) stop();
     },
   };
+}
+
+let pitchPreviewStop: (() => void) | null = null;
+let pitchPreviewHz = 0;
+let pitchPreviewGen = 0;
+
+/**
+ * Hold the sung tone at hz while a note is dragged. A later call retunes it.
+ * Pass holdMs for a tap (arrow keys) that releases itself. stopPitchPreview ends a drag.
+ */
+export function previewPitch(hz: number, gain = 0.35, holdMs?: number) {
+  if (!Number.isFinite(hz) || hz < 20) return;
+  const same = pitchPreviewStop != null && Math.abs(pitchPreviewHz - hz) < 0.4;
+  if (same && holdMs == null) return;
+  const gen = ++pitchPreviewGen;
+  pitchPreviewStop?.();
+  pitchPreviewHz = hz;
+  pitchPreviewStop = startTone(hz, gain);
+  if (holdMs != null && holdMs > 0) {
+    window.setTimeout(() => {
+      if (gen === pitchPreviewGen) stopPitchPreview();
+    }, holdMs);
+  }
+}
+
+export function stopPitchPreview() {
+  pitchPreviewGen += 1;
+  pitchPreviewStop?.();
+  pitchPreviewStop = null;
+  pitchPreviewHz = 0;
+}
+
+/** Hear one written pitch. Resumes audio if the browser has not unlocked it yet. */
+export function previewMidi(midi: number, a4: number, gain = 0.35, holdMs?: number) {
+  if (!Number.isFinite(midi) || midi <= 0) return;
+  const hz = midiToHz(midi, a4);
+  const play = () => previewPitch(hz, gain, holdMs);
+  const ctx = getAudioContext();
+  if (ctx.state === "running") {
+    play();
+    return;
+  }
+  void ctx.resume().then(play);
 }
 
 export function startTone(hz: number, gain = 0.35) {

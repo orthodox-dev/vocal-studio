@@ -4,7 +4,7 @@ Planned features for the Cantara vocal trainer in this folder. Work on one featu
 
 When B asks to commit completed stages, update this file and `AGENTS.md` in that same commit, or immediately after. Mark each stage here closed or open to match the code. In `AGENTS.md`, record the branch, stack, done work, next work, and deferred items. The markdown must match the repo.
 
-**Handoff:** Stages 1–4 are closed. Start at stage 5.
+**Handoff:** Stages 1–5 are closed. Start at stage 6.
 
 Run locally on Windows with `npx vite dev --host 127.0.0.1 --port 8080` (`npm run dev` fails on Windows because `scripts/with-app-env.mjs` cannot spawn `vite`).
 
@@ -52,11 +52,9 @@ Includes the capture-page lyric request.
 - Capture runs that local engine and writes each word into the note’s text field when recognition finishes, including after Stop. The singer can still edit a word by hand.
 - Sliding a word onto a different note is not in this stage. It waits for stage 6.
 
-## 5. Audio preview when dragging a note — next
+## 5. Audio preview when dragging a note — closed
 
-Start here.
-
-- While dragging a note up or down, play the new pitch so the user hears it.
+- While dragging a note up or down on the staff or the pitch roll, the new pitch plays and holds until the drag ends. A sideways drag changes length or order and stays silent. Arrow up and arrow down play a short tone of the new pitch.
 
 ## 6. Grid-based horizontal drag snapping
 

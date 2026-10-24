@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { previewMidi, resumeAudio, stopPitchPreview } from "@/lib/audio";
 import { midiToName, type TargetNote } from "@/lib/music";
+import { useStore } from "@/lib/store";
 import {
   beatsOf,
   clefFor,
@@ -120,7 +122,13 @@ export function SheetMusic({
     const startY = event.clientY;
     const stepPx = step;
     const quarterMs = quarter;
+    const a4 = useStore.getState().settings.a4;
     let mode: "pitch" | "len" | null = null;
+    let sounded: number | null = null;
+    void resumeAudio();
+    const hear = (midi: number, holdMs?: number) => {
+      previewMidi(midi, a4, useStore.getState().settings.volume ?? 0.35, holdMs);
+    };
     const move = (e: PointerEvent) => {
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
@@ -139,6 +147,10 @@ export function SheetMusic({
             : Math.max(36, Math.min(84, midiAtStep(pitchPlacement(origin.midi).step + moved)));
         const delta = midi - origin.midi;
         const glide = origin.glideToMidi ? Math.max(36, Math.min(96, origin.glideToMidi + delta)) : undefined;
+        if (sounded !== midi) {
+          sounded = midi;
+          hear(midi);
+        }
         if (current[sourceIndex].midi === midi && (current[sourceIndex].glideToMidi ?? 0) === (glide ?? 0)) return;
         onChangeRef.current?.(
           current.map((note, index) =>
@@ -155,6 +167,7 @@ export function SheetMusic({
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      if (mode === "pitch") stopPitchPreview();
       stopDrag.current = null;
     };
     window.addEventListener("pointermove", move);
@@ -176,6 +189,7 @@ export function SheetMusic({
           index === sourceIndex ? { ...origin, midi, label: midiToName(midi), glideToMidi: glide } : note,
         ),
       );
+      previewMidi(midi, useStore.getState().settings.a4, useStore.getState().settings.volume ?? 0.35, 420);
       return;
     }
     const durationMs = Math.max(160, Math.round(origin.durationMs + sign * quarter * 0.5));
@@ -300,7 +314,7 @@ export function SheetMusic({
           <button
             key={`${hit.sourceIndex}-${index}`}
             type="button"
-            aria-label={hit.rest ? "Rest. Drag sideways to change its length." : `${name}. Drag up or down to change the pitch, sideways to change the length.`}
+            aria-label={hit.rest ? "Rest. Drag sideways to change its length." : `${name}. Drag up or down to change the pitch. Each new pitch plays. Sideways changes the length.`}
             className="absolute z-10 touch-none rounded-full bg-transparent"
             style={{ left: hit.x - 16, top: hit.y - 14, width: 32, height: 28 }}
             onPointerDown={(event) => beginDrag(event, hit.sourceIndex)}

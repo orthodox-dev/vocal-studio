@@ -18,14 +18,15 @@ A new agent must be able to continue from these files alone.
 
 Branch is `bot-vocal-studio`. Cantara is a TanStack Start, React, and Tailwind vocal trainer. Pitch and lyrics stay on the device. Auth and the database stay off.
 
-Stages 1–4 are done. Resume at stage 5 in `FEATURES.md` (play the new pitch while dragging a note). Stages 6–9 are still open.
+Stages 1–5 are done. Resume at stage 6 in `FEATURES.md` (snap horizontal drags to the duration grid). Stages 7–9 are still open.
 
 - Stage 1, closed: five themes, Sunny morning by default. Commit `49c8366`.
 - Stage 2, closed: voice-aware exercise library. A category opens a setup for starting note, range, tempo, vowel, and repeats. Comfortable notes are the default. Notes outside that range are marked as a stretch.
 - Stage 3, closed: one bar of count-in so the first note lands on beat one, plus a quiet metronome during the take that is not saved into the line. Commit `c6206ff`.
 - Stage 4, closed: on-device whisper.cpp writes sung words into the note fields when recognition finishes, including after Stop. Commit `2846010`. English, Arabic, and Spanish. Weights are local. The singer can edit a word. Sliding a word under a different note is deferred to stage 6.
+- Stage 5, closed: dragging a note up or down plays that pitch on the staff and on the pitch roll. The tone holds until the drag ends. Sideways drags stay silent.
 
-Do not start stage 5 until you have read `FEATURES.md`. Do not add word sliding before stage 6.
+Do not start stage 6 until you have read `FEATURES.md`. Do not add word sliding before stage 6.
 
 On Windows, run `npx vite dev --host 127.0.0.1 --port 8080`. `npm run dev` fails here because `scripts/with-app-env.mjs` cannot spawn `vite`.
 
