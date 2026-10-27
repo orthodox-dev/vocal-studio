@@ -154,6 +154,100 @@ export function slideLyricWord(notes: TargetNote[], from: number, wordIndex: num
   });
 }
 
+function snapBoundary(t: number, atom: number) {
+  if (atom <= 0) return t;
+  const down = Math.floor(t / atom) * atom;
+  const up = down + atom;
+  return t - down <= up - t ? down : up;
+}
+
+/**
+ * One sung word is one note, even when the pitch stays put.
+ * Each note lasts from that word's onset until the next word, or until the tone is released.
+ * Words whose times arrive in a heap keep the existing placement.
+ */
+export function splitNotesAtWords(notes: TargetNote[], words: HeardWord[], atom: number): TargetNote[] {
+  if (!words.length || !notes.some((note) => note.midi > 0)) return notes;
+  const sorted = [...words].sort((a, b) => a.tMs - b.tMs);
+  const spread = sorted[sorted.length - 1].tMs - sorted[0].tMs;
+  const timed = sorted.length === 1 ? sorted[0].tMs > 120 : spread > 180;
+  if (!timed) return applyLyrics(notes, words);
+
+  let cursor = 0;
+  const ranges = notes.map((note) => {
+    const start = cursor;
+    cursor += note.durationMs;
+    return { start, end: cursor };
+  });
+  const used = new Set<number>();
+  const out: TargetNote[] = [];
+  const minSlice = Math.max(40, atom * 0.9);
+
+  for (let index = 0; index < notes.length; index++) {
+    const note = notes[index];
+    const range = ranges[index];
+    if (note.midi <= 0) {
+      out.push(note);
+      continue;
+    }
+    const mine = sorted
+      .map((word, wordIndex) => ({ word, wordIndex }))
+      .filter(({ word, wordIndex }) => !used.has(wordIndex) && word.tMs >= range.start - 80 && word.tMs < range.end + 40);
+    if (mine.length === 0) {
+      out.push({ ...note, lyric: undefined });
+      continue;
+    }
+    if (mine.length === 1) {
+      used.add(mine[0].wordIndex);
+      out.push({ ...note, lyric: mine[0].word.word });
+      continue;
+    }
+
+    const bounds = [range.start];
+    for (let word = 1; word < mine.length; word++) {
+      const prev = bounds[bounds.length - 1];
+      const roomEnd = range.end - minSlice;
+      if (roomEnd - prev < minSlice) break;
+      let cut = snapBoundary(mine[word].word.tMs, atom);
+      if (cut - prev < minSlice || range.end - cut < minSlice) {
+        const raw = mine[word].word.tMs;
+        if (raw - prev >= minSlice && range.end - raw >= minSlice) cut = raw;
+        else break;
+      }
+      cut = Math.min(roomEnd, Math.max(prev + minSlice, cut));
+      if (range.end - cut < minSlice) break;
+      bounds.push(cut);
+    }
+    bounds.push(range.end);
+    const points = bounds.map((value, point) => (point === bounds.length - 1 ? range.end : Math.round(value)));
+    points[0] = range.start;
+    for (let point = 1; point < points.length; point++) {
+      if (points[point] <= points[point - 1]) points[point] = Math.min(range.end, points[point - 1] + Math.round(minSlice));
+    }
+    points[points.length - 1] = range.end;
+
+    const slices = points.length - 1;
+    const groups: string[][] = Array.from({ length: slices }, () => []);
+    mine.forEach((item, itemIndex) => {
+      used.add(item.wordIndex);
+      groups[Math.min(itemIndex, slices - 1)].push(item.word.word);
+    });
+    for (let slice = 0; slice < slices; slice++) {
+      const durationMs = points[slice + 1] - points[slice];
+      if (durationMs <= 0) continue;
+      out.push({
+        ...note,
+        durationMs,
+        lyric: groups[slice].join(" ") || undefined,
+      });
+    }
+  }
+
+  const missed = sorted.filter((_, index) => !used.has(index));
+  if (!missed.length) return out;
+  return applyLyrics(out, missed);
+}
+
 export function applyLyrics(notes: TargetNote[], words: HeardWord[]): TargetNote[] {
   if (!words.length) return notes;
   const pitched = notes.map((note, index) => ({ note, index })).filter((item) => item.note.midi > 0);

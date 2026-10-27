@@ -6,6 +6,10 @@ export type TargetNote = {
   lyric?: string;
   /** swell: crescendo then decrescendo. staccato: a short attack. */
   shape?: "swell" | "staccato";
+  /** Chord symbol heard while this note sounded, such as G or Am. */
+  chord?: string;
+  /** MIDI notes of that chord, low to high. */
+  chordTones?: number[];
 };
 
 const NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"] as const;

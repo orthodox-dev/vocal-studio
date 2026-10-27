@@ -109,6 +109,8 @@ export function NoteRoll({
           durationMs,
           glideToMidi: note.glideToMidi ? note.glideToMidi + delta : undefined,
           label: midiToName(clamped),
+          chord: clamped === note.midi ? note.chord : undefined,
+          chordTones: clamped === note.midi ? note.chordTones : undefined,
         };
       }),
     );
@@ -150,6 +152,8 @@ export function NoteRoll({
                   midi: clamped,
                   glideToMidi: gesture.origin.glideToMidi ? gesture.origin.glideToMidi + delta : undefined,
                   label: midiToName(clamped),
+                  chord: clamped === gesture.origin.midi ? gesture.origin.chord : undefined,
+                  chordTones: clamped === gesture.origin.midi ? gesture.origin.chordTones : undefined,
                 }
               : note,
           ),

@@ -9,6 +9,8 @@ export type PitchFrame = {
   tMs: number;
   hz: number;
   confidence: number;
+  /** Other pitches sounding with this frame, when a chord was heard. */
+  tones?: number[];
 };
 
 export type NoteScore = {

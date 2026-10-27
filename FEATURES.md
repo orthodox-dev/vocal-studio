@@ -4,7 +4,7 @@ Planned features for the Cantara vocal trainer in this folder. Work on one featu
 
 When B asks to commit completed stages, update this file and `AGENTS.md` in that same commit, or immediately after. Mark each stage here closed or open to match the code. In `AGENTS.md`, record the branch, stack, done work, next work, and deferred items. The markdown must match the repo.
 
-**Handoff:** Stages 1–8 are closed. Start at stage 9.
+**Handoff:** Stages 1–9 are closed.
 
 Run locally on Windows with `npx vite dev --host 127.0.0.1 --port 8080` (`npm run dev` fails on Windows because `scripts/with-app-env.mjs` cannot spawn `vite`).
 
@@ -74,10 +74,8 @@ On Capture, after a line is written, Octave up and Octave down move every pitche
 
 Record, play, save, practice, octave, remove, time, tempo, metronome, language, and volume sit in one bar at the top of Capture. That bar stays on screen while the page scrolls, and the same controls wrap on a narrow screen.
 
-## 9. Harmony companion view
+## 9. Harmony companion view — closed
 
 Includes the capture-page chord identification request.
 
-- Name chords, not only single notes. A guitar G chord registers as G. Piano chords are named the same way.
-- A side window or selector showing piano chords or guitar tabs for the written music.
-- Proposed UI: a collapsible right-side panel next to the score, with a toggle for Piano / Guitar tab / Chord names. Each bar's chord lines up with its bar and follows the playback cursor; a small keyboard or fretboard below lights up the current chord. On phones it becomes a bottom pull-up sheet.
+Done. On Capture, each bar gets a chord name above the staff. A guitar or piano chord is named from the pitches sounding together: a G chord registers as G, and piano chords use the same names. A sung line suggests a chord from the notes in that bar. A collapsible panel beside the score switches among Piano, Guitar, and Names. The keyboard or fretboard lights the current chord, and playback moves the highlight with the bar. On a narrow screen the panel is a bottom sheet.

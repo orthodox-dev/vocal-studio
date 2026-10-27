@@ -38,7 +38,8 @@ export function shiftOctave(
   const fits = targets.every((index) => {
     const note = notes[index];
     const glide = note.glideToMidi && note.glideToMidi > 0 ? note.glideToMidi + delta : null;
-    return inRange(note.midi + delta) && (glide == null || inRange(glide));
+    const tones = note.chordTones ?? [];
+    return inRange(note.midi + delta) && (glide == null || inRange(glide)) && tones.every((tone) => inRange(tone + delta));
   });
   if (!fits) return { notes, moved: false };
 
@@ -54,6 +55,7 @@ export function shiftOctave(
         midi,
         label: note.label === named ? midiToName(midi) : note.label,
         glideToMidi: note.glideToMidi && note.glideToMidi > 0 ? note.glideToMidi + delta : note.glideToMidi,
+        chordTones: note.chordTones?.map((tone) => tone + delta),
       };
     }),
   };

@@ -43,6 +43,9 @@ type Props = {
   /** Note indexes chosen for an octave shift. Tap toggles one without clearing the others. */
   selected?: readonly number[];
   onToggleSelect?: (index: number) => void;
+  /** Chord symbol for each bar, in staff order. */
+  chords?: readonly (string | null)[];
+  activeBar?: number;
 };
 
 type Placed = { glyph: Glyph; x: number };
@@ -62,6 +65,8 @@ export function SheetMusic({
   onChange,
   selected = [],
   onToggleSelect,
+  chords = [],
+  activeBar = -1,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(320);
@@ -141,10 +146,12 @@ export function SheetMusic({
       return n.lyric ? `${name} ${n.lyric}` : name;
     })
     .join(", ");
+  const chordSpoken = chords.filter((symbol) => symbol).join(", ");
   const staffStroke = look === "paper" ? "var(--paper-line)" : "var(--muted)";
   const barStroke = look === "paper" ? "var(--paper-ink)" : "var(--fg)";
   const hits: Hit[] = [];
   const wordHits: WordHit[] = [];
+  let measureNo = 0;
 
   const beginDrag = (event: ReactPointerEvent<HTMLButtonElement>, sourceIndex: number) => {
     if (!canEdit) return;
@@ -189,7 +196,16 @@ export function SheetMusic({
         if (current[sourceIndex].midi === midi && (current[sourceIndex].glideToMidi ?? 0) === (glide ?? 0)) return;
         onChangeRef.current?.(
           current.map((note, index) =>
-            index === sourceIndex ? { ...origin, midi, label: midiToName(midi), glideToMidi: glide } : note,
+            index === sourceIndex
+              ? {
+                  ...origin,
+                  midi,
+                  label: midiToName(midi),
+                  glideToMidi: glide,
+                  chord: midi === origin.midi ? origin.chord : undefined,
+                  chordTones: midi === origin.midi ? origin.chordTones : undefined,
+                }
+              : note,
           ),
         );
         return;
@@ -224,7 +240,16 @@ export function SheetMusic({
       const glide = origin.glideToMidi ? Math.max(36, Math.min(96, origin.glideToMidi + delta)) : undefined;
       onChangeRef.current(
         notesRef.current.map((note, index) =>
-          index === sourceIndex ? { ...origin, midi, label: midiToName(midi), glideToMidi: glide } : note,
+          index === sourceIndex
+            ? {
+                ...origin,
+                midi,
+                label: midiToName(midi),
+                glideToMidi: glide,
+                chord: midi === origin.midi ? origin.chord : undefined,
+                chordTones: midi === origin.midi ? origin.chordTones : undefined,
+              }
+            : note,
         ),
       );
       previewMidi(midi, useStore.getState().settings.a4, useStore.getState().settings.volume ?? 0.35, 420);
@@ -315,6 +340,7 @@ export function SheetMusic({
         <title id={titleId}>
           {shownTitle ? `${shownTitle}. ` : ""}
           {meter.beats}/{meter.unit}. {spoken ? `Sheet music: ${spoken}` : "Empty staff"}
+          {chordSpoken ? ` Chords: ${chordSpoken}.` : ""}
         </title>
         {titleBand ? (
           <text
@@ -382,8 +408,23 @@ export function SheetMusic({
               {grand && rowIndex === 0 ? <Time x={timeX} middle={bassMiddle} meter={meter} /> : null}
               {placed.map((measure, measureIndex) => {
                 const last = rowIndex === rows.length - 1 && measureIndex === placed.length - 1;
+                const chordIndex = measureNo;
+                measureNo += 1;
+                const symbol = chords[chordIndex] || null;
                 return (
                   <g key={measureIndex}>
+                    {symbol ? (
+                      <text
+                        x={measure.glyphs[0]?.x ?? lineX + 12}
+                        y={y0 + top - 8}
+                        fontFamily="Fraunces, Georgia, serif"
+                        fontSize="16"
+                        fontWeight={chordIndex === activeBar ? 650 : 500}
+                        fill={chordIndex === activeBar ? "var(--primary)" : barStroke}
+                      >
+                        {symbol}
+                      </text>
+                    ) : null}
                     {measure.glyphs.map((item) => {
                       const restY = grand ? restMiddle(notes, item.glyph.sourceIndex, middle, bassMiddle) : middle;
                       const glyphY = item.glyph.rest

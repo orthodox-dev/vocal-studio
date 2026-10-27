@@ -1,19 +1,38 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDown, ChevronUp, Mic, Play, Square, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { closeAudio, getAudioContext, isClickTone, playReference, previewMidi, resumeAudio, startCountIn, startMetronome } from "@/lib/audio";
+import { HarmonyPanel } from "@/components/harmony-panel";
 import { NoteRoll } from "@/components/note-roll";
 import { SheetMusic } from "@/components/sheet-music";
 import { pitchBounds, type StageBag } from "@/components/pitch-stage";
-import { Button } from "@/components/ui";
-import { applyLyrics, lyricSupport, type LyricEar } from "@/lib/lyrics";
+import { Button, Chip } from "@/components/ui";
+import { applyLyrics, lyricSupport, splitNotesAtWords, type HeardWord, type LyricEar } from "@/lib/lyrics";
 import { LYRIC_LANGS, openWhisperEar, preloadWhisper, whisperIsolated, type LyricLang } from "@/lib/whisper-ear";
 import { PitchMonitor, SILENT } from "@/lib/monitor";
 import { describeHz, hzToMidi, midiToName, targetAt, todayKey, totalDuration, uid, type TargetNote } from "@/lib/music";
+import { barOfNote, lineHarmony, nameChord, type NamedChord } from "@/lib/chords";
 import { shiftOctave } from "@/lib/octave";
 import { DEFAULT_METER, METER_CHOICES, meterKey, parseMeter, type Meter } from "@/lib/notation";
 import { quarterMsForTempo, transcribeLine } from "@/lib/transcribe";
 import { useStore } from "@/lib/store";
+import { comfortFor, type VoiceType } from "@/lib/voice";
+
+type CaptureSource = "voice" | "guitar" | "piano";
+
+const SOURCES: { id: CaptureSource; label: string }[] = [
+  { id: "voice", label: "Voice" },
+  { id: "guitar", label: "Guitar" },
+  { id: "piano", label: "Piano" },
+];
+
+const VOICE_TYPES: VoiceType[] = ["bass", "baritone", "tenor", "alto", "mezzo", "soprano"];
+
+function captureGrid(source: CaptureSource, voiceType: VoiceType, bpm: number, meter: Meter) {
+  if (source !== "voice") return { bpm, meter, kind: "instrument" as const };
+  const comfort = comfortFor(voiceType);
+  return { bpm, meter, kind: "voice" as const, range: { low: comfort.low, high: comfort.high } };
+}
 
 export function CaptureScreen() {
   const navigate = useNavigate();
@@ -31,6 +50,8 @@ export function CaptureScreen() {
   const metroOnRef = useRef(false);
   const meterRef = useRef(DEFAULT_METER);
   const bpmRef = useRef(80);
+  const sourceRef = useRef<CaptureSource>("voice");
+  const voiceTypeRef = useRef<VoiceType>("tenor");
   const clickWindows = useRef<number[]>([]);
   const started = useRef(0);
   const monitorRef = useRef<PitchMonitor | null>(null);
@@ -55,6 +76,14 @@ export function CaptureScreen() {
   const [lyricLang, setLyricLang] = useState<LyricLang>("en");
   const [picked, setPicked] = useState<number[]>([]);
   const [octaveNote, setOctaveNote] = useState<string | null>(null);
+  const [liveChord, setLiveChord] = useState<NamedChord | null>(null);
+  const [source, setSource] = useState<CaptureSource>("voice");
+  const [voiceType, setVoiceType] = useState<VoiceType>("tenor");
+  const [showChords, setShowChords] = useState(true);
+  const hydrated = useStore((s) => s.hydrated);
+  const voiceReady = useRef(false);
+  sourceRef.current = source;
+  voiceTypeRef.current = voiceType;
   const earRef = useRef<LyricEar | null>(null);
   const lineRef = useRef<TargetNote[]>([]);
   const takeRef = useRef(0);
@@ -74,6 +103,7 @@ export function CaptureScreen() {
   useEffect(() => {
     preloadWhisper();
     const monitor = new PitchMonitor();
+    monitor.chords = sourceRef.current !== "voice";
     monitor.onFrame = (frame) => {
       bag.current.live = frame;
       if (phaseRef.current === "rec") {
@@ -90,6 +120,7 @@ export function CaptureScreen() {
             tMs: t,
             hz: bleed ? 0 : frame.freq,
             confidence: bleed ? 0 : frame.confidence,
+            tones: bleed ? undefined : frame.tones,
           });
         }
       }
@@ -98,8 +129,13 @@ export function CaptureScreen() {
     const paint = () => {
       if (phaseRef.current !== "rec") return;
       const { a4, confidence } = useStore.getState().settings;
-      const next = applyLyrics(
-        transcribeLine(bag.current.history, a4, confidence, { bpm: bpmRef.current, meter: meterRef.current }),
+      const next = placeWords(
+        transcribeLine(
+          bag.current.history,
+          a4,
+          confidence,
+          captureGrid(sourceRef.current, voiceTypeRef.current, bpmRef.current, meterRef.current),
+        ),
         earRef.current?.words() ?? [],
       );
       setLiveNotes((prev) => (sameLine(prev, next) ? prev : next));
@@ -108,7 +144,15 @@ export function CaptureScreen() {
     const label = window.setInterval(() => {
       const { a4, confidence } = useStore.getState().settings;
       const live = bag.current.live;
-      if (live.freq > 0 && live.confidence >= confidence) {
+      const named = phaseRef.current === "rec" && live.tones?.length ? nameChord(live.tones) : null;
+      setLiveChord((prev) => {
+        if (!named) return prev ? null : prev;
+        return prev?.symbol === named.symbol ? prev : named;
+      });
+      if (named) {
+        setNoteName(named.symbol);
+        setFocusMidi(named.tones[0] ?? null);
+      } else if (live.freq > 0 && live.confidence >= confidence) {
         setNoteName(describeHz(live.freq, a4).name);
         setFocusMidi(Math.round(hzToMidi(live.freq, a4)));
       } else if (phaseRef.current === "rec") setNoteName("…");
@@ -125,12 +169,31 @@ export function CaptureScreen() {
     };
   }, []);
 
+  useEffect(() => {
+    if (monitorRef.current) monitorRef.current.chords = source !== "voice";
+  }, [source]);
+
+  useEffect(() => {
+    if (!hydrated || voiceReady.current) return;
+    voiceReady.current = true;
+    const stored = useStore.getState().voice;
+    if (stored?.type) setVoiceType(stored.type);
+  }, [hydrated]);
+
+  const placeWords = (notes: TargetNote[], words: HeardWord[]) => {
+    if (!notes.length) return notes;
+    if (sourceRef.current !== "voice") return applyLyrics(notes, words);
+    const atom = quarterMsForTempo(bpmRef.current, meterRef.current) / 4;
+    return splitNotesAtWords(notes, words, atom);
+  };
+
   const start = async () => {
     setError(null);
     setSaved(null);
     setDraft(null);
     setPicked([]);
     setOctaveNote(null);
+    setLiveChord(null);
     setLiveNotes([]);
     setEditingId(null);
     setHearing("");
@@ -185,10 +248,8 @@ export function CaptureScreen() {
             return;
           }
           if (!heard.length) return;
-          setDraft((current) => {
-            const base = current?.some((note) => note.midi > 0) ? current : lineRef.current;
-            return base.length ? applyLyrics(base, heard) : current;
-          });
+          if (!lineRef.current.length) return;
+          setDraft(placeWords(lineRef.current, heard));
           setLyricNote(null);
         };
         const ear = openWhisperEar(lyricLang, onHeard, (reason) => setLyricNote(reason));
@@ -244,17 +305,21 @@ export function CaptureScreen() {
     const ear = earRef.current;
     const take = takeRef.current;
     const { a4, confidence } = useStore.getState().settings;
-    const sung = applyLyrics(
-      transcribeLine(history, a4, confidence, { bpm: bpmRef.current, meter: meterRef.current }),
-      ear?.words() ?? [],
+    const pitch = transcribeLine(
+      history,
+      a4,
+      confidence,
+      captureGrid(sourceRef.current, voiceTypeRef.current, bpmRef.current, meterRef.current),
     );
+    lineRef.current = pitch.map((note) => ({ ...note }));
+    const sung = placeWords(pitch, ear?.words() ?? []);
     const frozen = sung.map((note) => ({ ...note }));
-    lineRef.current = frozen;
     phaseRef.current = "idle";
     setPhase("idle");
     setLiveNotes([]);
     setPicked([]);
     setOctaveNote(null);
+    setLiveChord(null);
     setDraft(frozen);
     bag.current.span = Math.max(4000, totalDuration(frozen));
     ear?.stop();
@@ -272,10 +337,7 @@ export function CaptureScreen() {
           setLyricNote("No words came through. Type a syllable under each note, then save.");
           return;
         }
-        setDraft((current) => {
-          const base = current?.some((note) => note.midi > 0) ? current : frozen;
-          return applyLyrics(base, heard);
-        });
+        setDraft(placeWords(lineRef.current, heard));
         setLyricNote(null);
         setHearing("");
       });
@@ -427,13 +489,17 @@ export function CaptureScreen() {
   };
 
   const shown = phase === "rec" ? liveNotes : (draft ?? []);
+  const quarter = quarterMsForTempo(tempo, meter);
+  const harmony = useMemo(() => lineHarmony(shown, quarter, meter), [shown, quarter, meter]);
   const bounds = pitchBounds(shown, phase === "rec" && focusMidi ? [focusMidi] : []);
   const canPlay = phase === "idle" && !!draft?.some((note) => note.midi > 0);
   const canShift = phase === "idle" && !playing && !!draft?.some((note) => note.midi > 0);
   const canSave = canPlay && !playing;
   const activeIndex = phase === "rec" ? (liveNotes.length ? liveNotes.length - 1 : -1) : playing ? playIndex : -1;
+  const activeBar = activeIndex < 0 ? -1 : barOfNote(harmony, activeIndex);
   const volume = settings.volume ?? 0.35;
   const fieldClass = "h-11 rounded-full border border-line bg-surface px-3 text-fg disabled:opacity-50";
+  const comfort = comfortFor(voiceType);
   let statusText = "Record waits one bar, then the first note lands on beat one.";
   let statusTone: "muted" | "clay" = "muted";
   if (phase === "count") {
@@ -458,7 +524,7 @@ export function CaptureScreen() {
   }
 
   return (
-    <div className="px-4 pt-4 md:px-10 md:pt-6">
+    <div className={`px-4 pt-4 md:px-10 md:pt-6 ${showChords ? "pb-16 lg:pb-0" : ""}`}>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="font-display text-3xl leading-none md:text-4xl">Capture</h1>
         <label className="min-w-0 w-full sm:w-72" htmlFor="line-title">
@@ -537,6 +603,55 @@ export function CaptureScreen() {
           ) : null}
           {phase === "rec" ? <p className="col-span-2 font-display text-3xl leading-none md:col-span-1">{noteName}</p> : null}
         </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <span className="text-sm text-muted">Source</span>
+          {SOURCES.map((item) => (
+            <Chip
+              key={item.id}
+              active={source === item.id}
+              aria-pressed={source === item.id}
+              disabled={phase !== "idle"}
+              onClick={() => {
+                if (phaseRef.current !== "idle") return;
+                setSource(item.id);
+              }}
+            >
+              {item.label}
+            </Chip>
+          ))}
+          <Button
+            variant={showChords ? "primary" : "ghost"}
+            aria-pressed={showChords}
+            onClick={() => setShowChords((open) => !open)}
+          >
+            {showChords ? "Hide chords" : "Show chords"}
+          </Button>
+        </div>
+        {source === "voice" ? (
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <label className="flex h-11 items-center gap-2 text-sm" htmlFor="voice-type">
+              <span className="shrink-0">Voice</span>
+              <select
+                id="voice-type"
+                aria-label="Voice type"
+                value={voiceType}
+                disabled={phase !== "idle"}
+                onChange={(event) => setVoiceType(event.target.value as VoiceType)}
+                className={fieldClass}
+              >
+                {VOICE_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {comfortFor(type).label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="text-sm text-muted">Comfortable range {comfort.names}.</p>
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-muted">Played notes stay where you played them, including the low and high ends. Chords are heard while you record.</p>
+        )}
 
         <div className="mt-2 grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
           <label className="flex h-11 w-full min-w-0 items-center gap-2 text-sm md:w-auto">
@@ -630,7 +745,8 @@ export function CaptureScreen() {
         </p>
       </div>
 
-      <div className="mt-4">
+      <div className="mt-4 lg:flex lg:items-start">
+        <div className="min-w-0 flex-1">
         <SheetMusic
           manuscript
           pitchGuide
@@ -638,7 +754,9 @@ export function CaptureScreen() {
           minSystems={3}
           notes={shown}
           meter={meter}
-          quarterMs={quarterMsForTempo(tempo, meter)}
+          quarterMs={quarter}
+          chords={showChords ? harmony.map((bar) => bar.symbol) : undefined}
+          activeBar={activeBar}
           activeIndex={activeIndex}
           editable={phase !== "rec" && !playing && !!draft?.length}
           selected={picked}
@@ -650,6 +768,10 @@ export function CaptureScreen() {
           }}
           onChange={editLine}
         />
+        </div>
+        {showChords ? (
+          <HarmonyPanel bars={harmony} activeBar={activeBar} live={liveChord} listening={phase === "rec"} />
+        ) : null}
       </div>
 
       {phase !== "rec" && shown.some((note) => note.midi > 0) ? (
@@ -745,6 +867,7 @@ function sameLine(a: TargetNote[], b: TargetNote[]) {
       note.midi === b[index].midi &&
       note.durationMs === b[index].durationMs &&
       (note.lyric ?? "") === (b[index].lyric ?? "") &&
-      (note.glideToMidi ?? 0) === (b[index].glideToMidi ?? 0),
+      (note.glideToMidi ?? 0) === (b[index].glideToMidi ?? 0) &&
+      (note.chord ?? "") === (b[index].chord ?? ""),
   );
 }

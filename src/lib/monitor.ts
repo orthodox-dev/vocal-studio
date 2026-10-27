@@ -1,7 +1,8 @@
 import { getAudioContext, resumeAudio } from "@/lib/audio";
+import { hearChord } from "@/lib/chord-ear";
 import { yinPitch, type PitchEstimate } from "@/lib/yin";
 
-export type LivePitch = PitchEstimate & { rms: number };
+export type LivePitch = PitchEstimate & { rms: number; tones?: number[] };
 
 export const SILENT: LivePitch = { freq: 0, confidence: 0, rms: 0 };
 
@@ -15,6 +16,8 @@ export class PitchMonitor {
   private tapNode: ScriptProcessorNode | null = null;
   private tapMute: GainNode | null = null;
   onFrame: (frame: LivePitch) => void = () => {};
+  /** Capture turns this on so a guitar or piano chord can be named while recording. */
+  chords = false;
 
   /** Copy the mic into a callback. The copy is not played back. */
   tap(onChunk: (samples: Float32Array, sampleRate: number) => void) {
@@ -75,7 +78,9 @@ export class PitchMonitor {
       const rms = Math.sqrt(energy / (this.buf.length / 4));
       const ctxNow = getAudioContext();
       const estimate = rms < 0.004 ? { freq: 0, confidence: 0 } : yinPitch(this.buf, ctxNow.sampleRate);
-      this.onFrame({ ...estimate, rms });
+      const tones =
+        this.chords && rms >= 0.008 && estimate.freq > 0 ? hearChord(this.buf, ctxNow.sampleRate) : undefined;
+      this.onFrame({ ...estimate, rms, tones });
       this.timer = window.setTimeout(tick, 46);
     };
     tick();
