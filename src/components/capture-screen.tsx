@@ -1,12 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDown, ChevronUp, Mic, Play, Square, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { alignTakeToBeat, shiftTimes } from "@/lib/beat-align";
 import { closeAudio, getAudioContext, isClickTone, playReference, previewMidi, resumeAudio, startCountIn, startMetronome } from "@/lib/audio";
 import { HarmonyPanel } from "@/components/harmony-panel";
 import { NoteRoll } from "@/components/note-roll";
 import { SheetMusic } from "@/components/sheet-music";
 import { pitchBounds, type StageBag } from "@/components/pitch-stage";
 import { Button, Chip } from "@/components/ui";
+import { dropLeadingRests, eraseWhere, insertEvent, nextNotePitch } from "@/lib/line-edit";
 import { applyLyrics, lyricSupport, splitNotesAtWords, type HeardWord, type LyricEar } from "@/lib/lyrics";
 import { LYRIC_LANGS, openWhisperEar, preloadWhisper, whisperIsolated, type LyricLang } from "@/lib/whisper-ear";
 import { PitchMonitor, SILENT } from "@/lib/monitor";
@@ -46,8 +48,9 @@ export function CaptureScreen() {
   const bag = useRef<StageBag>({ live: SILENT, history: [], playhead: 0, span: 8000 });
   const phaseRef = useRef<"idle" | "count" | "rec">("idle");
   const countInRef = useRef<(() => void) | null>(null);
-  const metroRef = useRef<(() => void) | null>(null);
+  const metroRef = useRef<ReturnType<typeof startMetronome> | null>(null);
   const metroOnRef = useRef(false);
+  const recordAtRef = useRef(0);
   const meterRef = useRef(DEFAULT_METER);
   const bpmRef = useRef(80);
   const sourceRef = useRef<CaptureSource>("voice");
@@ -87,6 +90,7 @@ export function CaptureScreen() {
   const earRef = useRef<LyricEar | null>(null);
   const lineRef = useRef<TargetNote[]>([]);
   const takeRef = useRef(0);
+  const alignShift = useRef(0);
   const paintRef = useRef<() => void>(() => {});
   const stopPlay = useRef<(() => void) | null>(null);
   const playRaf = useRef(0);
@@ -129,14 +133,16 @@ export function CaptureScreen() {
     const paint = () => {
       if (phaseRef.current !== "rec") return;
       const { a4, confidence } = useStore.getState().settings;
+      const aligned = alignTakeToBeat(bag.current.history, bpmRef.current, confidence);
+      alignShift.current = aligned.shiftMs;
       const next = placeWords(
         transcribeLine(
-          bag.current.history,
+          aligned.frames,
           a4,
           confidence,
           captureGrid(sourceRef.current, voiceTypeRef.current, bpmRef.current, meterRef.current),
         ),
-        earRef.current?.words() ?? [],
+        shiftTimes(earRef.current?.words() ?? [], aligned.shiftMs),
       );
       setLiveNotes((prev) => (sameLine(prev, next) ? prev : next));
     };
@@ -161,7 +167,7 @@ export function CaptureScreen() {
     return () => {
       window.clearInterval(label);
       countInRef.current?.();
-      metroRef.current?.();
+      metroRef.current?.cancel();
       monitor.stop();
       stopPlay.current?.();
       if (playRaf.current) cancelAnimationFrame(playRaf.current);
@@ -187,6 +193,39 @@ export function CaptureScreen() {
     return splitNotesAtWords(notes, words, atom);
   };
 
+  const openMetronome = (startAt?: number) => {
+    metroRef.current?.cancel();
+    metroRef.current = startMetronome({
+      startAt,
+      getBeats: () => meterRef.current.beats,
+      getBpm: () => bpmRef.current,
+      getVolume: () => useStore.getState().settings.volume ?? 0.35,
+      volumeAt: (time) => {
+        const base = useStore.getState().settings.volume ?? 0.35;
+        const recording = phaseRef.current === "rec" || (recordAtRef.current > 0 && time >= recordAtRef.current - 0.01);
+        return recording ? base * 0.4 : base;
+      },
+      onBeat: (beat) => {
+        if (phaseRef.current !== "count") return;
+        const now = getAudioContext().currentTime;
+        if (recordAtRef.current && now > recordAtRef.current + 0.08) return;
+        setCountBeat(beat);
+      },
+      onSchedule: (audioTime) => {
+        const recording =
+          phaseRef.current === "rec" || (recordAtRef.current > 0 && audioTime >= recordAtRef.current - 0.02);
+        if (!recording) return;
+        const delay = (audioTime - getAudioContext().currentTime) * 1000;
+        clickWindows.current.push(performance.now() + delay);
+      },
+    });
+  };
+
+  const closeMetronome = () => {
+    metroRef.current?.cancel();
+    metroRef.current = null;
+  };
+
   const start = async () => {
     setError(null);
     setSaved(null);
@@ -206,6 +245,7 @@ export function CaptureScreen() {
     bpmRef.current = takeTempo;
     setTitle(`Line ${useStore.getState().dictations.length + 1}`);
     takeRef.current += 1;
+    alignShift.current = 0;
     bag.current.history = [];
     bag.current.playhead = 0;
     try {
@@ -218,8 +258,7 @@ export function CaptureScreen() {
     earRef.current?.stop();
     earRef.current = null;
     countInRef.current?.();
-    metroRef.current?.();
-    metroRef.current = null;
+    countInRef.current = null;
     clickWindows.current = [];
     const take = takeRef.current;
     const beats = meter.beats;
@@ -229,6 +268,48 @@ export function CaptureScreen() {
     phaseRef.current = "count";
     setPhase("count");
     setCountBeat(1);
+    const begin = () => {
+      if (takeRef.current !== take || phaseRef.current !== "count") return;
+      countInRef.current = null;
+      recordAtRef.current = 0;
+      const onHeard = () => {
+        const heard = earRef.current?.words() ?? [];
+        setHearing(heard.map((word) => word.word).join(" "));
+        if (phaseRef.current === "rec") {
+          paintRef.current();
+          return;
+        }
+        if (!heard.length) return;
+        if (!lineRef.current.length) return;
+        setDraft(placeWords(lineRef.current, shiftTimes(heard, alignShift.current)));
+        setLyricNote(null);
+      };
+      const ear = openWhisperEar(lyricLang, onHeard, (reason) => setLyricNote(reason));
+      earRef.current = ear;
+      if (ear?.push) monitorRef.current?.tap((samples, rate) => ear.push?.(samples, rate));
+      started.current = ear?.start() ?? performance.now();
+      if (whisperIsolated()) setLyricNote(null);
+      bag.current.history = [];
+      bag.current.playhead = 0;
+      phaseRef.current = "rec";
+      setPhase("rec");
+      setCountBeat(0);
+    };
+    if (metroOnRef.current) {
+      if (!metroRef.current) openMetronome();
+      const ctx = getAudioContext();
+      const beatSec = 60 / Math.min(240, Math.max(40, takeTempo));
+      let recordAt = metroRef.current?.nextDownbeat() ?? ctx.currentTime + beats * beatSec;
+      const minLead = beats * beatSec - 0.05;
+      if (recordAt - ctx.currentTime < minLead) recordAt += beats * beatSec;
+      recordAtRef.current = recordAt;
+      const timer = window.setTimeout(begin, Math.max(0, (recordAt - ctx.currentTime) * 1000));
+      countInRef.current = () => {
+        window.clearTimeout(timer);
+        recordAtRef.current = 0;
+      };
+      return;
+    }
     const countIn = startCountIn({
       beats,
       bpm: takeTempo,
@@ -237,51 +318,12 @@ export function CaptureScreen() {
         if (takeRef.current !== take || phaseRef.current !== "count") return;
         setCountBeat(beat);
       },
-      onRecord: () => {
-        if (takeRef.current !== take || phaseRef.current !== "count") return;
-        countInRef.current = null;
-        const onHeard = () => {
-          const heard = earRef.current?.words() ?? [];
-          setHearing(heard.map((word) => word.word).join(" "));
-          if (phaseRef.current === "rec") {
-            paintRef.current();
-            return;
-          }
-          if (!heard.length) return;
-          if (!lineRef.current.length) return;
-          setDraft(placeWords(lineRef.current, heard));
-          setLyricNote(null);
-        };
-        const ear = openWhisperEar(lyricLang, onHeard, (reason) => setLyricNote(reason));
-        earRef.current = ear;
-        if (ear?.push) monitorRef.current?.tap((samples, rate) => ear.push?.(samples, rate));
-        started.current = ear?.start() ?? performance.now();
-        if (whisperIsolated()) setLyricNote(null);
-        bag.current.history = [];
-        bag.current.playhead = 0;
-        phaseRef.current = "rec";
-        setPhase("rec");
-        setCountBeat(0);
-      },
+      onRecord: begin,
     });
-    if (metronome) {
-      const metro = startMetronome({
-        startAt: countIn.recordAt,
-        getBeats: () => meterRef.current.beats,
-        getBpm: () => bpmRef.current,
-        getVolume: () => (useStore.getState().settings.volume ?? 0.35) * 0.4,
-        onBeat: () => {},
-        onSchedule: (audioTime) => {
-          const delay = (audioTime - getAudioContext().currentTime) * 1000;
-          clickWindows.current.push(performance.now() + delay);
-        },
-      });
-      metroRef.current = () => metro.cancel();
-    }
+    recordAtRef.current = countIn.recordAt;
     countInRef.current = () => {
       countIn.cancel();
-      metroRef.current?.();
-      metroRef.current = null;
+      recordAtRef.current = 0;
     };
   };
 
@@ -297,22 +339,23 @@ export function CaptureScreen() {
       setError(null);
       return;
     }
-    metroRef.current?.();
-    metroRef.current = null;
+    if (!metroOnRef.current) closeMetronome();
     clickWindows.current = [];
     monitorRef.current?.untap();
     const history = bag.current.history.slice();
     const ear = earRef.current;
     const take = takeRef.current;
     const { a4, confidence } = useStore.getState().settings;
+    const aligned = alignTakeToBeat(history, bpmRef.current, confidence);
+    alignShift.current = aligned.shiftMs;
     const pitch = transcribeLine(
-      history,
+      aligned.frames,
       a4,
       confidence,
       captureGrid(sourceRef.current, voiceTypeRef.current, bpmRef.current, meterRef.current),
     );
     lineRef.current = pitch.map((note) => ({ ...note }));
-    const sung = placeWords(pitch, ear?.words() ?? []);
+    const sung = placeWords(pitch, shiftTimes(ear?.words() ?? [], aligned.shiftMs));
     const frozen = sung.map((note) => ({ ...note }));
     phaseRef.current = "idle";
     setPhase("idle");
@@ -337,7 +380,7 @@ export function CaptureScreen() {
           setLyricNote("No words came through. Type a syllable under each note, then save.");
           return;
         }
-        setDraft(placeWords(lineRef.current, heard));
+        setDraft(placeWords(lineRef.current, shiftTimes(heard, alignShift.current)));
         setLyricNote(null);
         setHearing("");
       });
@@ -446,6 +489,7 @@ export function CaptureScreen() {
     bpmRef.current = next;
     setTempo(next);
     setBpm(next);
+    if (metroOnRef.current && phaseRef.current === "idle") openMetronome();
   };
 
   const editLine = (next: TargetNote[]) => {
@@ -488,22 +532,61 @@ export function CaptureScreen() {
     void resumeAudio().then(() => previewMidi(sounded.midi, a4, gain ?? 0.35, 420));
   };
 
+  const addEvent = (kind: "note" | "pause") => {
+    if (phaseRef.current !== "idle" || playing) return;
+    stopSample();
+    const notes = draft ?? [];
+    const durationMs = Math.max(40, Math.round(quarterMsForTempo(bpmRef.current, meterRef.current)));
+    const comfort = comfortFor(voiceTypeRef.current);
+    const fallback = sourceRef.current === "voice" ? Math.round((comfort.low + comfort.high) / 2) : 60;
+    const midi = kind === "note" ? nextNotePitch(notes, picked, fallback) : 0;
+    const event: TargetNote = { midi, durationMs, label: midi > 0 ? midiToName(midi) : "Rest" };
+    const result = insertEvent(notes, picked, event);
+    setOctaveNote(null);
+    setError(null);
+    setDraft(result.notes);
+    setPicked([result.index]);
+    bag.current.span = Math.max(1000, totalDuration(result.notes));
+    if (midi > 0) {
+      const { a4, volume: gain } = useStore.getState().settings;
+      void resumeAudio().then(() => previewMidi(midi, a4, gain ?? 0.35, 280));
+    }
+  };
+
+  const erase = (kind: "note" | "pause") => {
+    if (phaseRef.current !== "idle" || playing || !draft) return;
+    const next = eraseWhere(draft, picked, kind);
+    if (next === draft) return;
+    editLine(next);
+  };
+
+  const toBeatOne = () => {
+    if (phaseRef.current !== "idle" || playing || !draft) return;
+    const next = dropLeadingRests(draft);
+    if (next === draft) return;
+    editLine(next);
+  };
+
   const shown = phase === "rec" ? liveNotes : (draft ?? []);
   const quarter = quarterMsForTempo(tempo, meter);
   const harmony = useMemo(() => lineHarmony(shown, quarter, meter), [shown, quarter, meter]);
   const bounds = pitchBounds(shown, phase === "rec" && focusMidi ? [focusMidi] : []);
   const canPlay = phase === "idle" && !!draft?.some((note) => note.midi > 0);
   const canShift = phase === "idle" && !playing && !!draft?.some((note) => note.midi > 0);
+  const canEditLine = phase === "idle" && !playing;
+  const notePicked = picked.some((index) => (draft?.[index]?.midi ?? 0) > 0);
+  const pausePicked = picked.some((index) => draft?.[index] != null && draft[index].midi <= 0);
+  const canBeatOne = canEditLine && !!draft?.some((note) => note.midi > 0) && (draft?.[0]?.midi ?? 1) <= 0;
   const canSave = canPlay && !playing;
   const activeIndex = phase === "rec" ? (liveNotes.length ? liveNotes.length - 1 : -1) : playing ? playIndex : -1;
   const activeBar = activeIndex < 0 ? -1 : barOfNote(harmony, activeIndex);
   const volume = settings.volume ?? 0.35;
   const fieldClass = "h-11 rounded-full border border-line bg-surface px-3 text-fg disabled:opacity-50";
   const comfort = comfortFor(voiceType);
-  let statusText = "Record waits one bar, then the first note lands on beat one.";
+  let statusText = "Record waits one bar. The whole line snaps back so the first note is on beat one.";
   let statusTone: "muted" | "clay" = "muted";
   if (phase === "count") {
-    statusText = `${meterKey(meter)} at ${Math.round(bpm)}. One bar of clicks, then beat one.${metronome ? " A quieter click keeps going and is not saved." : ""}`;
+    statusText = `${meterKey(meter)} at ${Math.round(bpm)}. One bar, then beat one.${metronome ? " The metronome keeps going and is not saved." : ""}`;
   } else if (error) {
     statusText = error;
     statusTone = "clay";
@@ -516,9 +599,11 @@ export function CaptureScreen() {
   } else if (octaveNote) {
     statusText = octaveNote;
   } else if (canShift && picked.length) {
-    statusText = `${picked.length} selected. Octave up and Octave down move those notes. Tap again to drop one.`;
+    statusText = `${picked.length} selected. Erase note or Erase pause removes that kind. Octave moves the pitched notes.`;
   } else if (canShift && draft) {
-    statusText = `About ${(totalDuration(draft) / 1000).toFixed(1)}s. Octave buttons move the whole line. Tap notes to move only those.`;
+    statusText = `About ${(totalDuration(draft) / 1000).toFixed(1)}s. Add note or Add pause puts a quarter after the selection, or at the end.`;
+  } else if (metronome) {
+    statusText = "Metronome stays on until you turn it off. It is not written into the line.";
   } else if (!whisperIsolated()) {
     statusText = "This browser can’t run the on-device recognizer, so speech recognition is the fallback.";
   }
@@ -538,7 +623,7 @@ export function CaptureScreen() {
           />
         </label>
       </div>
-      <p className="mt-2 text-sm text-muted">Sing or play. The staff fills in on the beat.</p>
+      <p className="mt-2 text-sm text-muted">Sing or play. A late start moves the whole line back to beat one.</p>
 
       <div className="capture-bar -mx-4 mt-3 border-b border-line bg-bg px-4 pb-3 md:-mx-10 md:px-10">
         <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
@@ -585,23 +670,35 @@ export function CaptureScreen() {
               Clear
             </Button>
           ) : null}
-          <Button
-            className="w-full md:w-auto"
-            variant="quiet"
-            disabled={!canShift || picked.length !== 1}
-            onClick={() => {
-              if (!draft || picked.length !== 1) return;
-              editLine(draft.filter((_, index) => index !== picked[0]));
-            }}
-          >
-            Remove
-          </Button>
           {phase === "count" ? (
             <p className="col-span-2 font-display text-4xl leading-none tabular-nums md:col-span-1" aria-live="assertive">
               {countBeat}
             </p>
           ) : null}
           {phase === "rec" ? <p className="col-span-2 font-display text-3xl leading-none md:col-span-1">{noteName}</p> : null}
+        </div>
+
+        <div className="mt-2 grid grid-cols-2 gap-2 md:flex md:flex-wrap">
+          <Button
+            className="col-span-2 w-full md:w-auto"
+            variant="quiet"
+            disabled={!canBeatOne}
+            onClick={toBeatOne}
+          >
+            Beat one
+          </Button>
+          <Button className="w-full md:w-auto" variant="quiet" disabled={!canEditLine || !notePicked} onClick={() => erase("note")}>
+            Erase note
+          </Button>
+          <Button className="w-full md:w-auto" variant="quiet" disabled={!canEditLine} onClick={() => addEvent("note")}>
+            Add note
+          </Button>
+          <Button className="w-full md:w-auto" variant="quiet" disabled={!canEditLine || !pausePicked} onClick={() => erase("pause")}>
+            Erase pause
+          </Button>
+          <Button className="w-full md:w-auto" variant="quiet" disabled={!canEditLine} onClick={() => addEvent("pause")}>
+            Add pause
+          </Button>
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -671,6 +768,7 @@ export function CaptureScreen() {
                 }
                 meterRef.current = next;
                 setMeter(next);
+                if (metroOnRef.current && phaseRef.current === "idle") openMetronome();
               }}
               className={`${fieldClass} min-w-0 flex-1 md:flex-none`}
             >
@@ -704,8 +802,23 @@ export function CaptureScreen() {
             className="w-full md:w-auto"
             variant={metronome ? "primary" : "ghost"}
             aria-pressed={metronome}
-            disabled={phase !== "idle"}
-            onClick={() => setMetronome((on) => !on)}
+            onClick={() => {
+              const next = !metroOnRef.current;
+              metroOnRef.current = next;
+              setMetronome(next);
+              if (!next) {
+                closeMetronome();
+                return;
+              }
+              void resumeAudio().then(() => {
+                if (!metroOnRef.current) return;
+                if (phaseRef.current === "count" && recordAtRef.current > 0 && !metroRef.current) {
+                  openMetronome(recordAtRef.current);
+                  return;
+                }
+                if (!metroRef.current) openMetronome();
+              });
+            }}
           >
             Metronome
           </Button>

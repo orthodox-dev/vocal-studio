@@ -540,7 +540,7 @@ export function SheetMusic({
       <p className={`px-4 pb-3 text-sm ${look === "paper" ? "opacity-80" : "text-muted"}`}>
         {manuscript
           ? canEdit
-            ? "The page fills in on the beat while you sing or play. Drag a note up or down and it sounds. Drag sideways and the length snaps to a whole, half, quarter, eighth, or sixteenth. Tap notes to choose them, then shift an octave. Drag a word onto another note."
+            ? "The page fills in on the beat while you sing or play. Drag a note up or down and it sounds. Drag sideways and the length snaps to a whole, half, quarter, eighth, or sixteenth. Tap a note or a pause, then erase it. Add note and Add pause put a quarter after what you tapped, or at the end. Drag a word onto another note."
             : lyricLine
               ? "Words land under the note you were singing. Play the line, then fix anything that missed."
               : "Treble and bass clefs share the page. Set the time, then sing or play. Notes land on the beat, and words write themselves underneath."

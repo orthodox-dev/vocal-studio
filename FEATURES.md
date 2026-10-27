@@ -72,10 +72,14 @@ Includes the capture-page sheet-music look.
 
 On Capture, after a line is written, Octave up and Octave down move every pitched note by one octave, or only the notes you tap. Rests stay. Words stay on their notes. A slide moves with its note. Tap a note on the staff or the pitch roll to select it, and tap again to clear it. With nothing selected, the buttons move the whole line. If the move would leave C1–C8, the line stays put.
 
-Record, play, save, practice, octave, remove, time, tempo, metronome, language, and volume sit in one bar at the top of Capture. That bar stays on screen while the page scrolls, and the same controls wrap on a narrow screen.
+Record, play, save, practice, octave, note and pause edits, time, tempo, metronome, language, and volume sit in one bar at the top of Capture. That bar stays on screen while the page scrolls, and the same controls wrap on a narrow screen.
 
 ## 9. Harmony companion view — closed
 
 Includes the capture-page chord identification request.
 
 Done. On Capture, each bar gets a chord name above the staff. A guitar or piano chord is named from the pitches sounding together: a G chord registers as G, and piano chords use the same names. A sung line suggests a chord from the notes in that bar. A collapsible panel beside the score switches among Piano, Guitar, and Names. The keyboard or fretboard lights the current chord, and playback moves the highlight with the bar. On a narrow screen the panel is a bottom sheet.
+
+## Capture edits after stage 9 — closed
+
+On Capture, Erase note, Add note, Erase pause, and Add pause edit the line. A new note or pause is a quarter, placed after the selection or at the end. Beat one drops every pause in front of the first note. A late entrance shifts the whole take so the first sound is beat one, and a rest later in the line stays. The metronome can stay on before, during, and after a take until it is turned off. It is not written into the line.

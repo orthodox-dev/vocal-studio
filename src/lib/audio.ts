@@ -213,6 +213,8 @@ export function startMetronome(options: {
   getBeats: () => number;
   getBpm: () => number;
   getVolume: () => number;
+  /** Per-click level. When set, it replaces getVolume for that click. */
+  volumeAt?: (audioTime: number) => number;
   onBeat: (beat: number) => void;
   /** Audio-clock time of the first beat one. Defaults to a short moment from now. */
   startAt?: number;
@@ -222,13 +224,17 @@ export function startMetronome(options: {
   let cancelled = false;
   const timers: number[] = [];
   const stops: Array<() => void> = [];
+  let downbeat = 0;
+  let followingDownbeat = 0;
 
   const armBar = (startSec: number) => {
     if (cancelled) return;
     const { clicks, recordAt } = countInSchedule(options.getBeats(), options.getBpm(), startSec);
-    const volume = options.getVolume();
+    downbeat = startSec;
+    followingDownbeat = recordAt;
     clicks.forEach((time, index) => {
       options.onSchedule?.(time);
+      const volume = options.volumeAt ? options.volumeAt(time) : options.getVolume();
       stops.push(scheduleClick(time, index === 0, volume));
       const delay = Math.max(0, (time - ctx.currentTime) * 1000);
       timers.push(
@@ -247,6 +253,12 @@ export function startMetronome(options: {
 
   armBar(options.startAt ?? ctx.currentTime + 0.08);
   return {
+    /** The next beat one that has not already passed. */
+    nextDownbeat() {
+      const now = ctx.currentTime;
+      if (now <= downbeat + 0.03) return downbeat;
+      return followingDownbeat;
+    },
     cancel() {
       if (cancelled) return;
       cancelled = true;

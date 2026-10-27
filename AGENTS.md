@@ -32,6 +32,8 @@ Stages 1–9 are done. The feature catalog in `FEATURES.md` is closed.
 - Stage 8, closed: on Capture, Octave up and Octave down move the whole line, or only the notes you tap, by one octave. Rests and words stay. A move that would leave C1–C8 does not change the line. Record, play, save, octave, and the take settings share one bar at the top of Capture.
 - Stage 9, closed: on Capture, a harmony panel names each bar. A guitar or piano chord is named from the pitches sounding together, so a G chord registers as G. A sung line suggests a chord from the notes in the bar. The panel switches among piano, guitar tab, and chord names, and the current chord follows playback. On a narrow screen it is a bottom sheet.
 
+After stage 9, Capture can erase or add a note or a pause, snap a late entrance to beat one, and leave the metronome running until it is turned off. The click is not saved into the line.
+
 On Windows, run `npx vite dev --host 127.0.0.1 --port 8080`. `npm run dev` fails here because `scripts/with-app-env.mjs` cannot spawn `vite`.
 
 **Depth lives in `.grok/references/*.md`**, read on demand as skills load
