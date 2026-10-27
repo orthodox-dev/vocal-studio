@@ -53,6 +53,7 @@ export type Dictation = {
   created: string;
   notes: TargetNote[];
   meter?: Meter;
+  bpm?: number;
 };
 
 type State = {
@@ -67,7 +68,7 @@ type State = {
   addSession: (session: Session) => void;
   addRange: (entry: RangeLog) => void;
   addDictation: (entry: Dictation) => void;
-  updateDictation: (id: string, patch: Partial<Pick<Dictation, "title" | "notes" | "meter">>) => void;
+  updateDictation: (id: string, patch: Partial<Pick<Dictation, "title" | "notes" | "meter" | "bpm">>) => void;
   removeDictation: (id: string) => void;
   reset: () => void;
 };

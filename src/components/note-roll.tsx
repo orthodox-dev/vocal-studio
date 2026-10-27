@@ -15,6 +15,8 @@ type Props = {
   bounds: PitchBounds;
   editable: boolean;
   onChange: (notes: TargetNote[]) => void;
+  selected?: readonly number[];
+  onToggleSelect?: (index: number) => void;
 };
 
 function indexAtTime(notes: TargetNote[], t: number) {
@@ -35,11 +37,23 @@ function reorder(notes: TargetNote[], from: number, to: number) {
   return next;
 }
 
-export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, editable, onChange }: Props) {
+export function NoteRoll({
+  notes,
+  a4,
+  bag,
+  showPlayhead,
+  confidenceMin,
+  bounds,
+  editable,
+  onChange,
+  selected = [],
+  onToggleSelect,
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(360);
-  const [selected, setSelected] = useState<number | null>(null);
   const [drop, setDrop] = useState<number | null>(null);
+  const onToggleSelectRef = useRef(onToggleSelect);
+  onToggleSelectRef.current = onToggleSelect;
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const dropRef = useRef<number | null>(null);
@@ -105,7 +119,6 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
     if (!editable) return;
     event.preventDefault();
     event.stopPropagation();
-    setSelected(index);
     const snapshot = notesRef.current.slice();
     void resumeAudio();
     const move = (ev: PointerEvent) => {
@@ -152,7 +165,7 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
         setDrop(next);
       }
     };
-    const up = () => {
+    const up = (event?: PointerEvent) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
@@ -160,6 +173,9 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
       if (gesture?.axis === "y") stopPitchPreview();
       if (gesture?.axis === "x" && dropRef.current != null) {
         commit(reorder(gesture.snapshot, gesture.index, dropRef.current));
+      }
+      if (event?.type === "pointerup" && gesture && gesture.mode === "move" && !gesture.axis) {
+        onToggleSelectRef.current?.(gesture.index);
       }
       if (drag.current === gesture) drag.current = null;
       dropRef.current = null;
@@ -210,11 +226,12 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
                 key={`${item.note.label}-${item.index}`}
                 role="slider"
                 tabIndex={0}
-                aria-label={`${item.note.midi ? item.note.label : "Rest"}. Drag up or down for pitch and you will hear it, sideways to reorder.`}
+                aria-label={`${item.note.midi ? item.note.label : "Rest"}. Tap to select it for an octave shift. Drag up or down for pitch and you will hear it, sideways to reorder.`}
+                aria-pressed={selected.includes(item.index)}
                 aria-valuemin={bounds.min}
                 aria-valuemax={bounds.max}
                 aria-valuenow={item.note.midi}
-                className={`absolute touch-none ${selected === item.index ? "outline outline-1 outline-primary" : ""}`}
+                className={`absolute touch-none ${selected.includes(item.index) ? "outline outline-2 outline-primary" : ""}`}
                 style={{
                   left: item.x,
                   top: item.y - Math.max(lane, 36) / 2,
@@ -236,7 +253,6 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
                   if (event.key === "Delete" || event.key === "Backspace") {
                     event.preventDefault();
                     commit(notesRef.current.filter((_, i) => i !== item.index));
-                    setSelected(null);
                   }
                 }}
               >
@@ -253,23 +269,9 @@ export function NoteRoll({ notes, a4, bag, showPlayhead, confidenceMin, bounds, 
         ) : null}
       </div>
       {editable ? (
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <p className="min-w-0 flex-1 text-sm text-muted">
-            Length and order live here too. Drag the right edge and the length snaps to a whole, half, quarter, eighth, or sixteenth. Drag sideways to reorder.
-          </p>
-          <button
-            type="button"
-            className="min-h-11 shrink-0 rounded-full bg-surface-2 px-4 text-sm text-fg disabled:opacity-40"
-            disabled={selected == null}
-            onClick={() => {
-              if (selected == null) return;
-              commit(notesRef.current.filter((_, i) => i !== selected));
-              setSelected(null);
-            }}
-          >
-            Remove note
-          </button>
-        </div>
+        <p className="mt-3 text-sm text-muted">
+          Length and order live here too. Drag the right edge and the length snaps to a whole, half, quarter, eighth, or sixteenth. Drag sideways to reorder.
+        </p>
       ) : null}
     </div>
   );

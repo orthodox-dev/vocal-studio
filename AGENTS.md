@@ -20,7 +20,7 @@ Branch is `bot-vocal-studio`. Cantara is a TanStack Start, React, and Tailwind v
 
 Development, testing, and edits stay on `bot-vocal-studio`. `main` is production. After each new commit on `bot-vocal-studio`, tell B and ask whether to push those commits to `main`. Do not push to `main` unless B explicitly says to.
 
-Stages 1–6 are done. Resume at stage 7 in `FEATURES.md` (accurate sheet music from a sung or played take). Stages 8–9 are still open.
+Stages 1–8 are done. Resume at stage 9 in `FEATURES.md` (harmony companion). Stage 9 is still open.
 
 - Stage 1, closed: five themes, Sunny morning by default. Commit `49c8366`.
 - Stage 2, closed: voice-aware exercise library. A category opens a setup for starting note, range, tempo, vowel, and repeats. Comfortable notes are the default. Notes outside that range are marked as a stretch.
@@ -28,8 +28,10 @@ Stages 1–6 are done. Resume at stage 7 in `FEATURES.md` (accurate sheet music 
 - Stage 4, closed: on-device whisper.cpp writes sung words into the note fields when recognition finishes, including after Stop. Commit `2846010`. English, Arabic, and Spanish. Weights are local. The singer can edit a word.
 - Stage 5, closed: dragging a note up or down plays that pitch on the staff and on the pitch roll. The tone holds until the drag ends. Sideways drags stay silent.
 - Stage 6, closed: a sideways drag on a note or a rest snaps to a whole, half, quarter, eighth, or sixteenth. A word can slide onto another note.
+- Stage 7, closed: a sung or played take is written on the beat, from a low piano note through a high guitar note. The capture page is a grand staff with real treble and bass clef images, and it fills in during the take.
+- Stage 8, closed: on Capture, Octave up and Octave down move the whole line, or only the notes you tap, by one octave. Rests and words stay. A move that would leave C1–C8 does not change the line. Record, play, save, octave, and the take settings share one bar at the top of Capture.
 
-Do not start stage 7 until you have read `FEATURES.md`.
+Do not start stage 9 until you have read `FEATURES.md`.
 
 On Windows, run `npx vite dev --host 127.0.0.1 --port 8080`. `npm run dev` fails here because `scripts/with-app-env.mjs` cannot spawn `vite`.
 

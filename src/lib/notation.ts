@@ -3,6 +3,7 @@ import type { TargetNote } from "@/lib/music";
 export type NoteValue =
   | "16th"
   | "eighth"
+  | "dotted-eighth"
   | "quarter"
   | "dotted-quarter"
   | "half"
@@ -12,12 +13,42 @@ export type NoteValue =
 const BEATS: Record<NoteValue, number> = {
   "16th": 0.25,
   eighth: 0.5,
+  "dotted-eighth": 0.75,
   quarter: 1,
   "dotted-quarter": 1.5,
   half: 2,
   "dotted-half": 3,
   whole: 4,
 };
+
+const ATOM = 0.25;
+
+const LADDER: { value: NoteValue; atoms: number }[] = [
+  { value: "whole", atoms: 16 },
+  { value: "dotted-half", atoms: 12 },
+  { value: "half", atoms: 8 },
+  { value: "dotted-quarter", atoms: 6 },
+  { value: "quarter", atoms: 4 },
+  { value: "dotted-eighth", atoms: 3 },
+  { value: "eighth", atoms: 2 },
+  { value: "16th", atoms: 1 },
+];
+
+function takeValue(atoms: number) {
+  return LADDER.find((item) => item.atoms <= atoms) ?? LADDER[LADDER.length - 1];
+}
+
+/** Spell a length as tied values that add up exactly, in sixteenth-note steps. */
+export function spellBeats(beats: number): NoteValue[] {
+  let left = Math.max(1, Math.round(beats / ATOM));
+  const out: NoteValue[] = [];
+  while (left > 0 && out.length < 16) {
+    const piece = takeValue(left);
+    out.push(piece.value);
+    left -= piece.atoms;
+  }
+  return out;
+}
 
 export type Meter = { beats: number; unit: 2 | 4 | 8 };
 
@@ -111,57 +142,40 @@ export type Glyph = {
 
 export function engrave(notes: TargetNote[], quarterMs: number, meter: Meter = DEFAULT_METER): Glyph[][] {
   const q = Math.max(80, quarterMs);
-  const barBeats = Math.max(0.5, barQuarters(meter));
-  const pending: Glyph[] = [];
-  notes.forEach((note, sourceIndex) => {
-    const rawBeats = note.durationMs / q;
-    const value = nearestValue(rawBeats);
-    const beats = BEATS[value];
-    const place = note.midi > 0 ? pitchPlacement(note.midi) : { step: 0, sharp: false };
-    pending.push({
-      rest: note.midi <= 0,
-      midi: note.midi,
-      glideToMidi: note.glideToMidi,
-      sharp: place.sharp,
-      beats,
-      value,
-      tieFrom: false,
-      tieTo: false,
-      label: note.label,
-      sourceIndex,
-    });
-  });
-
+  const barAtoms = Math.max(1, Math.round(barQuarters(meter) / ATOM));
   const measures: Glyph[][] = [];
   let bar: Glyph[] = [];
-  let room = barBeats;
+  let room = barAtoms;
   const pushBar = () => {
     if (bar.length) measures.push(bar);
     bar = [];
-    room = barBeats;
+    room = barAtoms;
   };
 
-  for (const glyph of pending) {
-    let left = glyph.beats;
+  notes.forEach((note, sourceIndex) => {
+    const place = note.midi > 0 ? pitchPlacement(note.midi) : { step: 0, sharp: false };
+    let left = Math.max(1, Math.round(note.durationMs / q / ATOM));
     let first = true;
-    while (left > 0.05) {
-      const take = Math.min(left, room);
-      const snapped = nearestValue(take);
-      const used = Math.min(left, BEATS[snapped]);
-      const piece: Glyph = {
-        ...glyph,
-        beats: used,
-        value: nearestValue(used),
+    while (left > 0) {
+      if (room <= 0) pushBar();
+      const piece = takeValue(Math.min(left, room));
+      bar.push({
+        rest: note.midi <= 0,
+        midi: note.midi,
+        glideToMidi: note.glideToMidi,
+        sharp: place.sharp,
+        beats: piece.atoms * ATOM,
+        value: piece.value,
         tieFrom: !first,
-        tieTo: left - used > 0.05,
-      };
-      bar.push(piece);
-      left -= used;
-      room -= used;
+        tieTo: left > piece.atoms,
+        label: note.label,
+        sourceIndex,
+      });
+      left -= piece.atoms;
+      room -= piece.atoms;
       first = false;
-      if (room < 0.2) pushBar();
     }
-  }
+  });
   pushBar();
   return measures.length ? measures : [[]];
 }
@@ -175,6 +189,7 @@ export function clefFor(notes: TargetNote[]): "treble" | "bass" {
 
 export function valueName(value: NoteValue) {
   if (value === "16th") return "sixteenth";
+  if (value === "dotted-eighth") return "dotted eighth";
   if (value === "dotted-quarter") return "dotted quarter";
   if (value === "dotted-half") return "dotted half";
   return value;

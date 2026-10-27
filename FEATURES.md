@@ -4,7 +4,7 @@ Planned features for the Cantara vocal trainer in this folder. Work on one featu
 
 When B asks to commit completed stages, update this file and `AGENTS.md` in that same commit, or immediately after. Mark each stage here closed or open to match the code. In `AGENTS.md`, record the branch, stack, done work, next work, and deferred items. The markdown must match the repo.
 
-**Handoff:** Stages 1–6 are closed. Start at stage 7.
+**Handoff:** Stages 1–8 are closed. Start at stage 9.
 
 Run locally on Windows with `npx vite dev --host 127.0.0.1 --port 8080` (`npm run dev` fails on Windows because `scripts/with-app-env.mjs` cannot spawn `vite`).
 
@@ -61,16 +61,18 @@ Includes the capture-page lyric request.
 - A sideways drag on a note or a rest snaps to the duration grid: whole, half, quarter, eighth, or sixteenth. A short drag does not change the length. One full step moves to the next value, and it stops at a sixteenth and a whole. The other notes stay as they are.
 - A word under a note can be dragged onto another note.
 
-## 7. End-to-end capture accuracy
+## 7. End-to-end capture accuracy — closed
 
 Includes the capture-page sheet-music look.
 
-- Singing, or playing guitar or piano, produces accurate editable sheet music with the correct notes and timing.
-- The capture page looks like a full page of sheet music and fills in as the user sings: full lines across the page, like piano sheet music, with real bass-clef and treble-clef images (not text or CSS approximations).
+- Singing, or playing guitar or piano, produces accurate editable sheet music with the correct notes and timing. Pitch listens from the low piano range through a high guitar note and prefers the sounding fundamental when a harmonic is louder. Timing snaps to the tempo and the meter, down to a sixteenth, including rests. The written values add up to the length that was played.
+- The capture page looks like a full page of sheet music and fills in as the user sings: full lines across the page, like piano sheet music, with real bass-clef and treble-clef images. Middle C and above sit on the treble staff. Lower notes sit on the bass staff.
 
-## 8. Octave shift
+## 8. Octave shift — closed
 
-- Shift the whole piece, or the selected notes, up or down by an octave.
+On Capture, after a line is written, Octave up and Octave down move every pitched note by one octave, or only the notes you tap. Rests stay. Words stay on their notes. A slide moves with its note. Tap a note on the staff or the pitch roll to select it, and tap again to clear it. With nothing selected, the buttons move the whole line. If the move would leave C1–C8, the line stays put.
+
+Record, play, save, practice, octave, remove, time, tempo, metronome, language, and volume sit in one bar at the top of Capture. That bar stays on screen while the page scrolls, and the same controls wrap on a narrow screen.
 
 ## 9. Harmony companion view
 

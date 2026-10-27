@@ -60,7 +60,7 @@ export class PitchMonitor {
     const ctx = await resumeAudio();
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
-    analyser.fftSize = 2048;
+    analyser.fftSize = 4096;
     analyser.smoothingTimeConstant = 0;
     source.connect(analyser);
     this.stream = stream;
@@ -74,7 +74,7 @@ export class PitchMonitor {
       for (let i = 0; i < this.buf.length; i += 4) energy += this.buf[i] * this.buf[i];
       const rms = Math.sqrt(energy / (this.buf.length / 4));
       const ctxNow = getAudioContext();
-      const estimate = rms < 0.008 ? { freq: 0, confidence: 0 } : yinPitch(this.buf, ctxNow.sampleRate);
+      const estimate = rms < 0.004 ? { freq: 0, confidence: 0 } : yinPitch(this.buf, ctxNow.sampleRate);
       this.onFrame({ ...estimate, rms });
       this.timer = window.setTimeout(tick, 46);
     };

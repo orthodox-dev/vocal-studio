@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { midiToHz } from "./music.ts";
+import { beatsOf, engrave } from "./notation.ts";
+import type { PitchFrame } from "./score.ts";
+import { quarterMsForTempo, transcribeLine } from "./transcribe.ts";
+
+const meter = { beats: 4, unit: 4 as const };
+
+function line(
+  notes: { midi: number; beats: number; gapBeats?: number }[],
+  bpm: number,
+  paint?: (frame: PitchFrame, index: number) => PitchFrame,
+) {
+  const quarter = 60000 / bpm;
+  const frames: PitchFrame[] = [];
+  let t = 0;
+  for (const note of notes) {
+    const dur = note.beats * quarter;
+    let index = 0;
+    for (let dt = 15; dt < dur - 10; dt += 40) {
+      const wobble = Math.sin(dt / 70) * 18;
+      const hz = midiToHz(note.midi, 440) * 2 ** (wobble / 1200);
+      const frame = { tMs: t + dt, hz, confidence: 0.92 };
+      frames.push(paint ? paint(frame, index) : frame);
+      index += 1;
+    }
+    t += dur + (note.gapBeats ?? 0) * quarter;
+  }
+  return frames;
+}
+
+test("quarter notes land on the beat with the sung pitches", () => {
+  const frames = line(
+    [
+      { midi: 60, beats: 1 },
+      { midi: 62, beats: 1 },
+      { midi: 64, beats: 1 },
+      { midi: 65, beats: 1 },
+    ],
+    100,
+  );
+  const notes = transcribeLine(frames, 440, 0.5, { bpm: 100, meter });
+  assert.deepEqual(
+    notes.map((note) => note.midi),
+    [60, 62, 64, 65],
+  );
+  for (const note of notes) assert.equal(note.durationMs, 600);
+});
+
+test("eighth notes at a quick tempo are kept", () => {
+  const frames = line(
+    [60, 62, 64, 65, 67, 69, 71, 72].map((midi) => ({ midi, beats: 0.5 })),
+    160,
+  );
+  const notes = transcribeLine(frames, 440, 0.5, { bpm: 160, meter });
+  assert.equal(notes.length, 8);
+  assert.deepEqual(
+    notes.map((note) => note.midi),
+    [60, 62, 64, 65, 67, 69, 71, 72],
+  );
+  const eighth = quarterMsForTempo(160, meter) / 2;
+  for (const note of notes) assert.ok(Math.abs(note.durationMs - eighth) <= 1);
+});
+
+test("a silent beat becomes a rest, and a late entrance stays a rest", () => {
+  const frames = line(
+    [
+      { midi: 67, beats: 1, gapBeats: 1 },
+      { midi: 67, beats: 1 },
+    ],
+    90,
+  );
+  const late = frames.map((frame) => ({ ...frame, tMs: frame.tMs + 60000 / 90 }));
+  const notes = transcribeLine(late, 440, 0.5, { bpm: 90, meter });
+  assert.equal(notes[0].midi, 0);
+  assert.equal(notes[0].durationMs, Math.round(60000 / 90));
+  assert.equal(notes[1].midi, 67);
+  assert.equal(notes[2].midi, 0);
+  assert.equal(notes[3].midi, 67);
+});
+
+test("a short octave jump does not split the note", () => {
+  const frames = line([{ midi: 64, beats: 2 }], 80, (frame, index) =>
+    index % 5 === 0 ? { ...frame, hz: frame.hz * 2 } : frame,
+  );
+  const notes = transcribeLine(frames, 440, 0.5, { bpm: 80, meter });
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].midi, 64);
+  assert.equal(notes[0].durationMs, 1500);
+});
+
+test("guitar and piano melody notes outside a singer's middle are kept", () => {
+  const frames = line(
+    [
+      { midi: 40, beats: 1 },
+      { midi: 52, beats: 1 },
+      { midi: 76, beats: 1 },
+      { midi: 88, beats: 1 },
+    ],
+    80,
+  );
+  const notes = transcribeLine(frames, 440, 0.5, { bpm: 80, meter });
+  assert.deepEqual(
+    notes.map((note) => note.midi),
+    [40, 52, 76, 88],
+  );
+});
+
+test("written values add up to the performed length", () => {
+  const quarter = 500;
+  const notes = [
+    { midi: 60, durationMs: 625, label: "C4" },
+    { midi: 0, durationMs: 250, label: "Rest" },
+    { midi: 62, durationMs: 1500, label: "D4" },
+  ];
+  const glyphs = engrave(notes, quarter, meter).flat();
+  const sum = glyphs.reduce((total, glyph) => total + beatsOf(glyph.value), 0);
+  assert.equal(sum, (625 + 250 + 1500) / quarter);
+  assert.deepEqual(
+    glyphs.map((glyph) => glyph.value),
+    ["quarter", "16th", "eighth", "half", "16th", "dotted-eighth"],
+  );
+});

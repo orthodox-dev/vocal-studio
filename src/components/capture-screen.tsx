@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Mic, Play, Square, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { closeAudio, getAudioContext, isClickTone, playReference, resumeAudio, startCountIn, startMetronome } from "@/lib/audio";
+import { closeAudio, getAudioContext, isClickTone, playReference, previewMidi, resumeAudio, startCountIn, startMetronome } from "@/lib/audio";
 import { NoteRoll } from "@/components/note-roll";
 import { SheetMusic } from "@/components/sheet-music";
 import { pitchBounds, type StageBag } from "@/components/pitch-stage";
@@ -10,8 +10,9 @@ import { applyLyrics, lyricSupport, type LyricEar } from "@/lib/lyrics";
 import { LYRIC_LANGS, openWhisperEar, preloadWhisper, whisperIsolated, type LyricLang } from "@/lib/whisper-ear";
 import { PitchMonitor, SILENT } from "@/lib/monitor";
 import { describeHz, hzToMidi, midiToName, targetAt, todayKey, totalDuration, uid, type TargetNote } from "@/lib/music";
+import { shiftOctave } from "@/lib/octave";
 import { DEFAULT_METER, METER_CHOICES, meterKey, parseMeter, type Meter } from "@/lib/notation";
-import { segmentMelody } from "@/lib/score";
+import { quarterMsForTempo, transcribeLine } from "@/lib/transcribe";
 import { useStore } from "@/lib/store";
 
 export function CaptureScreen() {
@@ -35,6 +36,7 @@ export function CaptureScreen() {
   const monitorRef = useRef<PitchMonitor | null>(null);
   const [phase, setPhase] = useState<"idle" | "count" | "rec">("idle");
   const [bpm, setBpm] = useState(80);
+  const [tempo, setTempo] = useState(80);
   const [countBeat, setCountBeat] = useState(0);
   const [metronome, setMetronome] = useState(false);
   const [noteName, setNoteName] = useState("—");
@@ -51,6 +53,8 @@ export function CaptureScreen() {
   const [playIndex, setPlayIndex] = useState(-1);
   const [meter, setMeter] = useState<Meter>(DEFAULT_METER);
   const [lyricLang, setLyricLang] = useState<LyricLang>("en");
+  const [picked, setPicked] = useState<number[]>([]);
+  const [octaveNote, setOctaveNote] = useState<string | null>(null);
   const earRef = useRef<LyricEar | null>(null);
   const lineRef = useRef<TargetNote[]>([]);
   const takeRef = useRef(0);
@@ -94,7 +98,10 @@ export function CaptureScreen() {
     const paint = () => {
       if (phaseRef.current !== "rec") return;
       const { a4, confidence } = useStore.getState().settings;
-      const next = applyLyrics(segmentMelody(bag.current.history, a4, confidence), earRef.current?.words() ?? []);
+      const next = applyLyrics(
+        transcribeLine(bag.current.history, a4, confidence, { bpm: bpmRef.current, meter: meterRef.current }),
+        earRef.current?.words() ?? [],
+      );
       setLiveNotes((prev) => (sameLine(prev, next) ? prev : next));
     };
     paintRef.current = paint;
@@ -122,12 +129,18 @@ export function CaptureScreen() {
     setError(null);
     setSaved(null);
     setDraft(null);
+    setPicked([]);
+    setOctaveNote(null);
     setLiveNotes([]);
     setEditingId(null);
     setHearing("");
     setPlayIndex(-1);
     stopSample();
     setLyricNote(lyricSupport() ? null : "This browser can’t write down words. Type them under the notes after you stop.");
+    const takeTempo = Math.min(200, Math.max(40, Math.round(bpm) || tempo));
+    setBpm(takeTempo);
+    setTempo(takeTempo);
+    bpmRef.current = takeTempo;
     setTitle(`Line ${useStore.getState().dictations.length + 1}`);
     takeRef.current += 1;
     bag.current.history = [];
@@ -147,16 +160,15 @@ export function CaptureScreen() {
     clickWindows.current = [];
     const take = takeRef.current;
     const beats = meter.beats;
-    const tempo = bpm;
     meterRef.current = meter;
-    bpmRef.current = tempo;
+    bpmRef.current = takeTempo;
     metroOnRef.current = metronome;
     phaseRef.current = "count";
     setPhase("count");
     setCountBeat(1);
     const countIn = startCountIn({
       beats,
-      bpm: tempo,
+      bpm: takeTempo,
       volume: useStore.getState().settings.volume ?? 0.35,
       onBeat: (beat) => {
         if (takeRef.current !== take || phaseRef.current !== "count") return;
@@ -232,12 +244,17 @@ export function CaptureScreen() {
     const ear = earRef.current;
     const take = takeRef.current;
     const { a4, confidence } = useStore.getState().settings;
-    const sung = liveNotes.some((note) => note.midi > 0) ? liveNotes : segmentMelody(history, a4, confidence);
+    const sung = applyLyrics(
+      transcribeLine(history, a4, confidence, { bpm: bpmRef.current, meter: meterRef.current }),
+      ear?.words() ?? [],
+    );
     const frozen = sung.map((note) => ({ ...note }));
     lineRef.current = frozen;
     phaseRef.current = "idle";
     setPhase("idle");
     setLiveNotes([]);
+    setPicked([]);
+    setOctaveNote(null);
     setDraft(frozen);
     bag.current.span = Math.max(4000, totalDuration(frozen));
     ear?.stop();
@@ -315,7 +332,7 @@ export function CaptureScreen() {
   const save = () => {
     if (!draft?.some((n) => n.midi > 0)) return;
     if (editingId) {
-      updateDictation(editingId, { title: title.trim() || "Untitled line", notes: draft, meter });
+      updateDictation(editingId, { title: title.trim() || "Untitled line", notes: draft, meter, bpm: tempo });
       setSaved(editingId);
       return;
     }
@@ -326,6 +343,7 @@ export function CaptureScreen() {
       created: todayKey(),
       notes: draft,
       meter,
+      bpm: tempo,
     });
     setSaved(id);
     setEditingId(id);
@@ -336,8 +354,15 @@ export function CaptureScreen() {
     if (!line) return;
     stopSample();
     setDraft(line.notes);
+    setPicked([]);
+    setOctaveNote(null);
     setTitle(line.title);
+    const nextTempo = line.bpm && line.bpm >= 40 && line.bpm <= 200 ? Math.round(line.bpm) : 80;
+    setBpm(nextTempo);
+    setTempo(nextTempo);
+    bpmRef.current = nextTempo;
     setMeter(line.meter ?? DEFAULT_METER);
+    meterRef.current = line.meter ?? DEFAULT_METER;
     setEditingId(id);
     setSaved(id);
     setError(null);
@@ -347,145 +372,263 @@ export function CaptureScreen() {
     bag.current.span = Math.max(4000, totalDuration(line.notes));
   };
 
+  const commitTempo = (raw: number) => {
+    const next = Math.min(200, Math.max(40, Math.round(raw) || 80));
+    if (phaseRef.current === "idle" && next !== tempo) {
+      setDraft((current) =>
+        current?.length
+          ? scaleDurations(current, quarterMsForTempo(tempo, meterRef.current), quarterMsForTempo(next, meterRef.current))
+          : current,
+      );
+    }
+    bpmRef.current = next;
+    setTempo(next);
+    setBpm(next);
+  };
+
+  const editLine = (next: TargetNote[]) => {
+    const previous = draft;
+    stopSample();
+    setPicked((current) => {
+      if (!previous || previous.length !== next.length) return [];
+      const orderChanged = previous.some((note, index) => {
+        const at = next.indexOf(note);
+        return at !== -1 && at !== index;
+      });
+      return orderChanged ? [] : current.filter((index) => index < next.length);
+    });
+    setOctaveNote(null);
+    setDraft(next);
+    bag.current.span = Math.max(1000, totalDuration(next));
+  };
+
+  const applyOctave = (direction: 1 | -1) => {
+    if (!draft?.some((note) => note.midi > 0)) return;
+    const result = shiftOctave(draft, direction, picked.length ? picked : undefined);
+    if (!result.moved) {
+      const pitched = picked.some((index) => (draft[index]?.midi ?? 0) > 0);
+      setOctaveNote(
+        picked.length && !pitched
+          ? "Rests stay put. Tap a pitched note, or clear the selection to move the whole line."
+          : direction > 0
+            ? "That octave would pass C8, so the line stayed put."
+            : "That octave would pass C1, so the line stayed put.",
+      );
+      return;
+    }
+    stopSample();
+    setOctaveNote(null);
+    setDraft(result.notes);
+    bag.current.span = Math.max(1000, totalDuration(result.notes));
+    const sounded = result.notes.find((note, index) => note.midi > 0 && note.midi !== draft[index]?.midi);
+    if (!sounded) return;
+    const { a4, volume: gain } = useStore.getState().settings;
+    void resumeAudio().then(() => previewMidi(sounded.midi, a4, gain ?? 0.35, 420));
+  };
+
   const shown = phase === "rec" ? liveNotes : (draft ?? []);
   const bounds = pitchBounds(shown, phase === "rec" && focusMidi ? [focusMidi] : []);
   const canPlay = phase === "idle" && !!draft?.some((note) => note.midi > 0);
+  const canShift = phase === "idle" && !playing && !!draft?.some((note) => note.midi > 0);
+  const canSave = canPlay && !playing;
   const activeIndex = phase === "rec" ? (liveNotes.length ? liveNotes.length - 1 : -1) : playing ? playIndex : -1;
   const volume = settings.volume ?? 0.35;
+  const fieldClass = "h-11 rounded-full border border-line bg-surface px-3 text-fg disabled:opacity-50";
+  let statusText = "Record waits one bar, then the first note lands on beat one.";
+  let statusTone: "muted" | "clay" = "muted";
+  if (phase === "count") {
+    statusText = `${meterKey(meter)} at ${Math.round(bpm)}. One bar of clicks, then beat one.${metronome ? " A quieter click keeps going and is not saved." : ""}`;
+  } else if (error) {
+    statusText = error;
+    statusTone = "clay";
+  } else if (phase === "rec" && hearing) {
+    statusText = `Hearing “${hearing}”.`;
+  } else if (phase === "rec") {
+    statusText = lyricSupport() ? "Listening for words." : "Listening.";
+  } else if (lyricNote) {
+    statusText = lyricNote;
+  } else if (octaveNote) {
+    statusText = octaveNote;
+  } else if (canShift && picked.length) {
+    statusText = `${picked.length} selected. Octave up and Octave down move those notes. Tap again to drop one.`;
+  } else if (canShift && draft) {
+    statusText = `About ${(totalDuration(draft) / 1000).toFixed(1)}s. Octave buttons move the whole line. Tap notes to move only those.`;
+  } else if (!whisperIsolated()) {
+    statusText = "This browser can’t run the on-device recognizer, so speech recognition is the fallback.";
+  }
 
   return (
-    <div className="px-4 pt-6 md:px-10 md:pt-10">
-      <h1 className="font-display text-4xl leading-tight md:text-5xl">Capture a line</h1>
-      <p className="mt-2 max-w-prose text-sm text-muted">
-        Sing or play onto the page. Record waits through one bar of the metronome, then the first note lands on beat one. Names sit beside the clef, words land under the notes as you sing, and you can drag a note onto the right pitch after you stop.
-      </p>
-
-      <label className="mt-5 block max-w-md" htmlFor="line-title">
-        <span className="text-sm text-muted">Title</span>
-        <input
-          id="line-title"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          className="mt-2 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-fg"
-        />
-      </label>
-
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        {phase === "idle" ? (
-          <Button onClick={() => void start()}>Record</Button>
-        ) : (
-          <Button variant="clay" onClick={stop}>
-            Stop
-          </Button>
-        )}
-        <Button variant="quiet" onClick={() => void playSample()} disabled={!canPlay && !playing}>
-          {playing ? "Stop play" : "Play"}
-        </Button>
-        {phase === "rec" ? <p className="font-display text-3xl leading-none">{noteName}</p> : null}
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <span className="shrink-0">Time</span>
-          <select
-            aria-label="Time signature"
-            value={meterKey(meter)}
-            disabled={phase !== "idle"}
-            onChange={(event) => setMeter(parseMeter(event.target.value))}
-            className="h-11 rounded-full border border-line bg-surface px-3 text-fg disabled:opacity-50"
-          >
-            {METER_CHOICES.map((choice) => (
-              <option key={meterKey(choice)} value={meterKey(choice)}>
-                {meterKey(choice)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <span className="shrink-0">Tempo</span>
+    <div className="px-4 pt-4 md:px-10 md:pt-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="font-display text-3xl leading-none md:text-4xl">Capture</h1>
+        <label className="min-w-0 w-full sm:w-72" htmlFor="line-title">
+          <span className="sr-only">Title</span>
           <input
-            aria-label="Tempo in beats per minute"
-            type="number"
-            min={40}
-            max={200}
-            value={bpm}
-            disabled={phase !== "idle"}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              if (Number.isFinite(next)) setBpm(next);
-            }}
-            onBlur={() => setBpm((value) => Math.min(200, Math.max(40, Math.round(value) || 80)))}
-            className="h-11 w-20 rounded-full border border-line bg-surface px-3 text-fg tabular-nums disabled:opacity-50"
+            id="line-title"
+            value={title}
+            placeholder="Line title"
+            onChange={(event) => setTitle(event.target.value)}
+            className="h-11 w-full rounded-full border border-line bg-surface px-4 text-fg"
           />
-        </label>
-        <label className="flex min-h-11 min-w-48 flex-1 items-center gap-3 text-sm">
-          <span className="shrink-0">Volume</span>
-          <input
-            className="w-full"
-            type="range"
-            min={0}
-            max={1}
-            step={0.02}
-            aria-label="Volume"
-            value={volume}
-            onChange={(event) => setSettings({ volume: Number(event.target.value) })}
-          />
-          <span className="w-10 tabular-nums text-muted">{Math.round(volume * 100)}</span>
-        </label>
-        <div className="flex min-h-11 items-center gap-3 text-sm">
-          <span>
-            <span className="block">Metronome on the take</span>
-            <span className="block text-muted">Quiet clicks while you record. They are not saved.</span>
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={metronome}
-            disabled={phase !== "idle"}
-            onClick={() => setMetronome((on) => !on)}
-            className={`min-h-11 min-w-16 rounded-full px-4 font-medium disabled:opacity-50 ${metronome ? "bg-primary text-ink" : "bg-surface-2 text-muted"}`}
-          >
-            {metronome ? "On" : "Off"}
-          </button>
-        </div>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <span className="shrink-0">Words</span>
-          <select
-            aria-label="Lyric language"
-            value={lyricLang}
-            disabled={phase !== "idle"}
-            onChange={(event) => setLyricLang(event.target.value as LyricLang)}
-            className="h-11 rounded-full border border-line bg-surface px-3 text-fg disabled:opacity-50"
-          >
-            {LYRIC_LANGS.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
         </label>
       </div>
-      <p className="mt-2 max-w-prose text-sm text-muted">
-        {whisperIsolated()
-          ? "Words are recognized on this device with Whisper. The recording is not uploaded."
-          : "This page can’t start the on-device recognizer, so the browser’s speech engine is the fallback. Singing may miss."}
-      </p>
+      <p className="mt-2 text-sm text-muted">Sing or play. The staff fills in on the beat.</p>
 
-      {phase === "count" ? (
-        <div className="mt-4 flex items-end gap-4">
-          <p className="font-display text-6xl leading-none tabular-nums" aria-live="assertive">
-            {countBeat}
-          </p>
-          <p className="pb-1 text-sm text-muted">
-            {meterKey(meter)} at {Math.round(bpm)} bpm. One bar of clicks, then beat one.
-            {metronome ? " A quieter click keeps going, and it is not saved." : ""}
-          </p>
+      <div className="capture-bar -mx-4 mt-3 border-b border-line bg-bg px-4 pb-3 md:-mx-10 md:px-10">
+        <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
+          {phase === "idle" ? (
+            <Button className="w-full md:w-auto" onClick={() => void start()}>
+              <Mic className="h-4 w-4" aria-hidden />
+              Record
+            </Button>
+          ) : (
+            <Button className="w-full md:w-auto" variant="clay" onClick={stop}>
+              <Square className="h-4 w-4" aria-hidden />
+              Stop
+            </Button>
+          )}
+          <Button className="w-full md:w-auto" variant="quiet" onClick={() => void playSample()} disabled={!canPlay && !playing}>
+            {playing ? <Square className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
+            {playing ? "Stop play" : "Play"}
+          </Button>
+          <Button className="w-full md:w-auto" variant="quiet" onClick={save} disabled={!canSave}>
+            Save
+          </Button>
+          {saved ? (
+            <Button className="w-full md:w-auto" variant="quiet" onClick={() => void navigate({ to: "/practice/$id", params: { id: saved } })}>
+              Practice
+            </Button>
+          ) : null}
+          <Button className="w-full md:w-auto" variant="quiet" onClick={() => applyOctave(-1)} disabled={!canShift}>
+            <ChevronDown className="h-4 w-4" aria-hidden />
+            Octave down
+          </Button>
+          <Button className="w-full md:w-auto" variant="quiet" onClick={() => applyOctave(1)} disabled={!canShift}>
+            <ChevronUp className="h-4 w-4" aria-hidden />
+            Octave up
+          </Button>
+          {picked.length ? (
+            <Button
+              className="w-full md:w-auto"
+              variant="ghost"
+              onClick={() => {
+                setPicked([]);
+                setOctaveNote(null);
+              }}
+            >
+              Clear
+            </Button>
+          ) : null}
+          <Button
+            className="w-full md:w-auto"
+            variant="quiet"
+            disabled={!canShift || picked.length !== 1}
+            onClick={() => {
+              if (!draft || picked.length !== 1) return;
+              editLine(draft.filter((_, index) => index !== picked[0]));
+            }}
+          >
+            Remove
+          </Button>
+          {phase === "count" ? (
+            <p className="col-span-2 font-display text-4xl leading-none tabular-nums md:col-span-1" aria-live="assertive">
+              {countBeat}
+            </p>
+          ) : null}
+          {phase === "rec" ? <p className="col-span-2 font-display text-3xl leading-none md:col-span-1">{noteName}</p> : null}
         </div>
-      ) : null}
-      {hearing && phase === "rec" ? (
-        <p className="mt-2 text-sm text-muted">Hearing “{hearing}” — writing it under the note you are on.</p>
-      ) : phase === "rec" && lyricSupport() ? (
-        <p className="mt-2 text-sm text-muted">Listening for words.</p>
-      ) : null}
-      {lyricNote && phase !== "rec" ? <p className="mt-2 text-sm text-muted">{lyricNote}</p> : null}
-      {error ? <p className="mt-3 text-sm text-clay">{error}</p> : null}
+
+        <div className="mt-2 grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
+          <label className="flex h-11 w-full min-w-0 items-center gap-2 text-sm md:w-auto">
+            <span className="shrink-0">Time</span>
+            <select
+              aria-label="Time signature"
+              value={meterKey(meter)}
+              disabled={phase !== "idle"}
+              onChange={(event) => {
+                const next = parseMeter(event.target.value);
+                if (phaseRef.current === "idle") {
+                  setDraft((current) =>
+                    current?.length
+                      ? scaleDurations(current, quarterMsForTempo(tempo, meter), quarterMsForTempo(tempo, next))
+                      : current,
+                  );
+                }
+                meterRef.current = next;
+                setMeter(next);
+              }}
+              className={`${fieldClass} min-w-0 flex-1 md:flex-none`}
+            >
+              {METER_CHOICES.map((choice) => (
+                <option key={meterKey(choice)} value={meterKey(choice)}>
+                  {meterKey(choice)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex h-11 w-full min-w-0 items-center gap-2 text-sm md:w-auto">
+            <span className="shrink-0">Tempo</span>
+            <input
+              aria-label="Tempo in beats per minute"
+              type="number"
+              min={40}
+              max={200}
+              value={bpm}
+              disabled={phase !== "idle"}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (!Number.isFinite(next)) return;
+                setBpm(next);
+                if (next >= 40 && next <= 200) commitTempo(next);
+              }}
+              onBlur={() => commitTempo(bpm)}
+              className={`${fieldClass} w-20 min-w-0 flex-1 tabular-nums md:flex-none`}
+            />
+          </label>
+          <Button
+            className="w-full md:w-auto"
+            variant={metronome ? "primary" : "ghost"}
+            aria-pressed={metronome}
+            disabled={phase !== "idle"}
+            onClick={() => setMetronome((on) => !on)}
+          >
+            Metronome
+          </Button>
+          <label className="flex h-11 w-full min-w-0 items-center gap-2 text-sm md:w-auto">
+            <span className="shrink-0">Language</span>
+            <select
+              aria-label="Lyric language"
+              value={lyricLang}
+              disabled={phase !== "idle"}
+              onChange={(event) => setLyricLang(event.target.value as LyricLang)}
+              className={`${fieldClass} min-w-0 flex-1 md:flex-none`}
+            >
+              {LYRIC_LANGS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="col-span-2 flex h-11 w-full min-w-0 items-center gap-3 text-sm md:col-span-1 md:w-56">
+            <span className="shrink-0">Volume</span>
+            <input
+              className="min-w-0 flex-1"
+              type="range"
+              min={0}
+              max={1}
+              step={0.02}
+              aria-label="Volume"
+              value={volume}
+              onChange={(event) => setSettings({ volume: Number(event.target.value) })}
+            />
+            <span className="w-10 shrink-0 tabular-nums text-muted">{Math.round(volume * 100)}</span>
+          </label>
+        </div>
+        <p className={`mt-2 text-sm ${statusTone === "clay" ? "text-clay" : "text-muted"}`} aria-live={phase === "count" ? "off" : "polite"}>
+          {statusText}
+        </p>
+      </div>
 
       <div className="mt-4">
         <SheetMusic
@@ -495,13 +638,17 @@ export function CaptureScreen() {
           minSystems={3}
           notes={shown}
           meter={meter}
+          quarterMs={quarterMsForTempo(tempo, meter)}
           activeIndex={activeIndex}
           editable={phase !== "rec" && !playing && !!draft?.length}
-          onChange={(next) => {
-            stopSample();
-            setDraft(next);
-            bag.current.span = Math.max(1000, totalDuration(next));
+          selected={picked}
+          onToggleSelect={(index) => {
+            setOctaveNote(null);
+            setPicked((current) =>
+              current.includes(index) ? current.filter((item) => item !== index) : [...current, index].sort((a, b) => a - b),
+            );
           }}
+          onChange={editLine}
         />
       </div>
 
@@ -534,20 +681,6 @@ export function CaptureScreen() {
         </div>
       ) : null}
 
-      {draft && draft.length > 0 ? (
-        <section className="mt-4">
-          <p className="text-sm text-muted">About {(totalDuration(draft) / 1000).toFixed(1)}s.</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={save}>Save line</Button>
-            {saved ? (
-              <Button variant="quiet" onClick={() => void navigate({ to: "/practice/$id", params: { id: saved } })}>
-                Practice it
-              </Button>
-            ) : null}
-          </div>
-        </section>
-      ) : null}
-
       <div className="mt-6">
         <NoteRoll
           notes={shown}
@@ -557,11 +690,14 @@ export function CaptureScreen() {
           confidenceMin={settings.confidence}
           bounds={bounds}
           editable={phase !== "rec" && !playing && !!draft?.length}
-          onChange={(notes) => {
-            stopSample();
-            setDraft(notes);
-            bag.current.span = Math.max(1000, totalDuration(notes));
+          selected={picked}
+          onToggleSelect={(index) => {
+            setOctaveNote(null);
+            setPicked((current) =>
+              current.includes(index) ? current.filter((item) => item !== index) : [...current, index].sort((a, b) => a - b),
+            );
           }}
+          onChange={editLine}
         />
       </div>
 
@@ -594,6 +730,12 @@ export function CaptureScreen() {
       </section>
     </div>
   );
+}
+
+function scaleDurations(notes: TargetNote[], fromQuarter: number, toQuarter: number) {
+  if (!notes.length || !(fromQuarter > 0) || !(toQuarter > 0) || fromQuarter === toQuarter) return notes;
+  const scale = toQuarter / fromQuarter;
+  return notes.map((note) => ({ ...note, durationMs: Math.max(40, Math.round(note.durationMs * scale)) }));
 }
 
 function sameLine(a: TargetNote[], b: TargetNote[]) {

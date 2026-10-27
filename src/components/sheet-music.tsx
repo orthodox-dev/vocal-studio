@@ -10,9 +10,9 @@ import {
   DEFAULT_METER,
   engrave,
   midiAtStep,
-  nearestValue,
   pitchPlacement,
   quarterMsFor,
+  spellBeats,
   valueName,
   type Glyph,
   type Meter,
@@ -21,6 +21,10 @@ import {
 
 const TOP_BOOTH = 44;
 const BOTTOM_BOOTH = 28;
+const TREBLE_G_FRACTION = 0.6236606736114273;
+const BASS_F_FRACTION = 0.306639886349775;
+const TREBLE_ASPECT = 5637.895815 / 15643.702072;
+const BASS_ASPECT = 7730.99695 / 8884.599373;
 
 type Look = "booth" | "paper";
 
@@ -31,9 +35,14 @@ type Props = {
   title?: string;
   minSystems?: number;
   meter?: Meter;
+  /** Quarter-note length in milliseconds. Capture passes the tempo; other pages estimate it. */
+  quarterMs?: number;
   pitchGuide?: boolean;
   editable?: boolean;
   onChange?: (notes: TargetNote[]) => void;
+  /** Note indexes chosen for an octave shift. Tap toggles one without clearing the others. */
+  selected?: readonly number[];
+  onToggleSelect?: (index: number) => void;
 };
 
 type Placed = { glyph: Glyph; x: number };
@@ -47,19 +56,25 @@ export function SheetMusic({
   title,
   minSystems = 1,
   meter = DEFAULT_METER,
+  quarterMs,
   pitchGuide = false,
   editable = false,
   onChange,
+  selected = [],
+  onToggleSelect,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(320);
   const titleId = useId();
   const notesRef = useRef(notes);
   const onChangeRef = useRef(onChange);
+  const onToggleSelectRef = useRef(onToggleSelect);
   const stopDrag = useRef<(() => void) | null>(null);
   const [wordDrag, setWordDrag] = useState<{ word: string; x: number; y: number; over: number | null } | null>(null);
   notesRef.current = notes;
   onChangeRef.current = onChange;
+  onToggleSelectRef.current = onToggleSelect;
+  const selectedSet = new Set(selected);
 
   useEffect(() => {
     const el = host.current;
@@ -73,15 +88,22 @@ export function SheetMusic({
 
   useEffect(() => () => stopDrag.current?.(), []);
 
-  const gap = pitchGuide ? 32 : 12;
+  const grand = manuscript;
+  const gap = pitchGuide ? 32 : grand ? 16 : 12;
   const step = gap / 2;
-  const top = pitchGuide ? 56 : TOP_BOOTH;
   const nameW = pitchGuide ? 46 : 0;
-  const clefX = pitchGuide ? nameW : 8;
-  const timeX = pitchGuide ? clefX + 42 : 52;
-  const firstStart = pitchGuide ? timeX + 20 : 74;
-  const laterStart = pitchGuide ? clefX + 36 : 50;
-  const quarter = quarterMsFor(notes);
+  const trebleHeight = grand ? gap * 6.956 : 0;
+  const bassHeight = grand ? gap * 3.289 : 0;
+  const trebleWidth = trebleHeight * TREBLE_ASPECT;
+  const bassWidth = bassHeight * BASS_ASPECT;
+  const clefWidth = grand ? Math.max(trebleWidth, bassWidth) : 0;
+  const top = grand ? Math.ceil(gap * 3.6) : pitchGuide ? 56 : TOP_BOOTH;
+  const between = grand ? gap * 2 : 0;
+  const clefX = nameW + (grand ? 18 : pitchGuide ? 0 : 8);
+  const timeX = grand ? clefX + clefWidth + 10 : pitchGuide ? clefX + 42 : 52;
+  const firstStart = grand ? timeX + 22 : pitchGuide ? timeX + 20 : 74;
+  const laterStart = grand ? clefX + clefWidth + 8 : pitchGuide ? clefX + 36 : 50;
+  const quarter = quarterMs && quarterMs > 0 ? quarterMs : quarterMsFor(notes);
   const measures = engrave(notes, quarter, meter);
   const clef = clefFor(notes);
   const lyricLine = notes.some((note) => note.lyric);
@@ -92,22 +114,30 @@ export function SheetMusic({
     while (rows.length < Math.max(1, minSystems)) rows.push([[], [], [], []]);
   }
   const widest = Math.max(280, ...rows.map((row, index) => contentEnd(row, index === 0 ? firstStart : laterStart)));
-  const lyricDrop = lyricLine ? lyricOffset(notes, clef, step) : 0;
-  const bottom = lyricLine ? Math.max(pitchGuide ? 72 : 52, lyricDrop - 6) : pitchGuide ? 56 : BOTTOM_BOOTH;
+  const lyricDrop = lyricLine ? (grand ? lyricOffsetGrand(notes, step) : lyricOffset(notes, clef, step)) : 0;
+  const bottom = grand
+    ? lyricLine
+      ? Math.max(40, lyricDrop - gap * 8 + 20)
+      : 24
+    : lyricLine
+      ? Math.max(pitchGuide ? 72 : 52, lyricDrop - 6)
+      : pitchGuide
+        ? 56
+        : BOTTOM_BOOTH;
   const staff = gap * 4;
-  const system = top + staff + bottom;
+  const system = top + staff + between + (grand ? staff : 0) + bottom;
   const contentWidth = Math.max(width, widest);
   const heading = (title ?? "").trim();
   const shownTitle = heading.length > 48 ? `${heading.slice(0, 47)}…` : heading;
   const titleBand = manuscript && shownTitle ? 42 : 0;
   const height = titleBand + Math.max(system, rows.length * system);
   const canEdit = editable && !!onChange;
-  const refStep = clef === "treble" ? pitchPlacement(71).step : pitchPlacement(50).step;
+  const refStep = grand || clef === "treble" ? pitchPlacement(71).step : pitchPlacement(50).step;
   const sungSteps = new Set(notes.filter((note) => note.midi > 0).map((note) => pitchPlacement(note.midi).step));
   const spoken = notes
     .filter((n) => n.midi > 0)
     .map((n) => {
-      const name = `${n.label} ${valueName(nearestValue(n.durationMs / quarter))}`;
+      const name = `${n.label} ${spellBeats(n.durationMs / quarter).map(valueName).join(" tied to ")}`;
       return n.lyric ? `${name} ${n.lyric}` : name;
     })
     .join(", ");
@@ -168,17 +198,20 @@ export function SheetMusic({
       if (current[sourceIndex].durationMs === durationMs) return;
       onChangeRef.current?.(current.map((note, index) => (index === sourceIndex ? { ...origin, durationMs } : note)));
     };
-    const up = () => {
+    const end = (toggle: boolean) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("pointercancel", cancel);
       if (mode === "pitch") stopPitchPreview();
+      if (toggle && !mode) onToggleSelectRef.current?.(sourceIndex);
       stopDrag.current = null;
     };
+    const up = () => end(true);
+    const cancel = () => end(false);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-    stopDrag.current = up;
+    window.addEventListener("pointercancel", cancel);
+    stopDrag.current = cancel;
   };
 
   const nudge = (sourceIndex: number, dir: "pitch" | "len", sign: number) => {
@@ -299,33 +332,62 @@ export function SheetMusic({
         {rows.map((row, rowIndex) => {
           const y0 = titleBand + rowIndex * system;
           const middle = y0 + top + gap * 2;
+          const bassMiddle = middle + gap * 6;
+          const lineX = grand ? clefX - 6 : pitchGuide ? nameW + 4 : 8;
+          const barBottom = grand ? y0 + top + staff + between + staff : y0 + top + staff;
           const startX = rowIndex === 0 ? firstStart : laterStart;
           const placed = placeRow(row, startX, contentWidth - 12, manuscript);
+          const lyricY = middle + lyricDrop;
           return (
             <g key={rowIndex}>
-              {Array.from({ length: 5 }, (_, line) => (
-                <line
-                  key={line}
-                  x1={pitchGuide ? nameW + 4 : 8}
-                  x2={contentWidth - 8}
-                  y1={y0 + top + line * gap}
-                  y2={y0 + top + line * gap}
-                  stroke={staffStroke}
-                  strokeWidth={1.15}
-                />
-              ))}
-              {pitchGuide ? (
-                <PitchNames x={nameW - 4} middle={middle} clef={clef} step={step} look={look} sung={sungSteps} />
+              <StaffLines x1={lineX} x2={contentWidth - 8} y={y0 + top} gap={gap} stroke={staffStroke} />
+              {grand ? (
+                <StaffLines x1={lineX} x2={contentWidth - 8} y={bassMiddle - gap * 2} gap={gap} stroke={staffStroke} />
               ) : null}
-              <Clef clef={clef} x={clefX} middle={middle} scale={pitchGuide ? 1.35 : 1} />
+              {pitchGuide ? (
+                <PitchNames
+                  x={nameW - 4}
+                  middle={middle}
+                  clef={grand ? "treble" : clef}
+                  step={step}
+                  look={look}
+                  sung={sungSteps}
+                  minPos={-6}
+                  maxPos={6}
+                />
+              ) : null}
+              {grand && pitchGuide ? (
+                <PitchNames
+                  x={nameW - 4}
+                  middle={bassMiddle}
+                  clef="bass"
+                  step={step}
+                  look={look}
+                  sung={sungSteps}
+                  minPos={-6}
+                  maxPos={5}
+                />
+              ) : null}
+              {grand ? (
+                <>
+                  <Brace x={clefX - 16} y1={y0 + top} y2={barBottom} />
+                  <line x1={lineX} x2={lineX} y1={y0 + top} y2={barBottom} stroke={barStroke} strokeWidth={1.2} />
+                  <ClefImage kind="treble" x={clefX} anchorY={middle + gap} gap={gap} />
+                  <ClefImage kind="bass" x={clefX} anchorY={bassMiddle - gap} gap={gap} />
+                </>
+              ) : (
+                <Clef clef={clef} x={clefX} middle={middle} scale={pitchGuide ? 1.35 : 1} />
+              )}
               {rowIndex === 0 ? <Time x={timeX} middle={middle} meter={meter} /> : null}
+              {grand && rowIndex === 0 ? <Time x={timeX} middle={bassMiddle} meter={meter} /> : null}
               {placed.map((measure, measureIndex) => {
                 const last = rowIndex === rows.length - 1 && measureIndex === placed.length - 1;
                 return (
                   <g key={measureIndex}>
                     {measure.glyphs.map((item) => {
+                      const restY = grand ? restMiddle(notes, item.glyph.sourceIndex, middle, bassMiddle) : middle;
                       const glyphY = item.glyph.rest
-                        ? middle
+                        ? restY
                         : middle - (pitchPlacement(item.glyph.midi).step - refStep) * step;
                       if (canEdit && item.glyph.sourceIndex >= 0) {
                         hits.push({
@@ -337,7 +399,7 @@ export function SheetMusic({
                         if (!item.glyph.tieFrom && !item.glyph.rest) {
                           const words = lyricWords(notes[item.glyph.sourceIndex]?.lyric);
                           const headX = item.x + (item.glyph.sharp ? 7 : 0);
-                          wordHits.push(...placeWords(words, headX, middle + lyricDrop, item.glyph.sourceIndex));
+                          wordHits.push(...placeWords(words, headX, lyricY, item.glyph.sourceIndex));
                         }
                       }
                       return (
@@ -345,31 +407,27 @@ export function SheetMusic({
                           key={`${item.glyph.sourceIndex}-${item.x}`}
                           glyph={item.glyph}
                           x={item.x}
-                          middle={middle}
+                          middle={item.glyph.rest ? restY : middle}
                           clef={clef}
                           step={step}
+                          refStep={item.glyph.rest ? undefined : refStep}
+                          grand={grand && !item.glyph.rest}
                           active={item.glyph.sourceIndex === activeIndex}
+                          selected={selectedSet.has(item.glyph.sourceIndex)}
                           lyric={canEdit || item.glyph.tieFrom ? "" : notes[item.glyph.sourceIndex]?.lyric ?? ""}
-                          lyricDrop={lyricDrop}
+                          lyricDrop={item.glyph.rest ? lyricY - restY : lyricDrop}
                           look={look}
                         />
                       );
                     })}
                     {last ? (
-                      <line
-                        x1={measure.barX - 5}
-                        x2={measure.barX - 5}
-                        y1={y0 + top}
-                        y2={y0 + top + staff}
-                        stroke={barStroke}
-                        strokeWidth={1}
-                      />
+                      <line x1={measure.barX - 5} x2={measure.barX - 5} y1={y0 + top} y2={barBottom} stroke={barStroke} strokeWidth={1} />
                     ) : null}
                     <line
                       x1={measure.barX}
                       x2={measure.barX}
                       y1={y0 + top}
-                      y2={y0 + top + staff}
+                      y2={barBottom}
                       stroke={barStroke}
                       strokeWidth={last ? 3 : 1.2}
                     />
@@ -388,12 +446,15 @@ export function SheetMusic({
             key={`${hit.sourceIndex}-${index}`}
             type="button"
             data-note-index={hit.sourceIndex}
+            aria-pressed={selectedSet.has(hit.sourceIndex)}
             aria-label={
               hit.rest
-                ? "Rest. Drag sideways and the length snaps to a whole, half, quarter, eighth, or sixteenth."
-                : `${name}. Drag up or down to change the pitch. Each new pitch plays. Sideways snaps the length to a whole, half, quarter, eighth, or sixteenth.`
+                ? "Rest. Tap to select it. Drag sideways and the length snaps to a whole, half, quarter, eighth, or sixteenth."
+                : `${name}. Tap to select it for an octave shift. Drag up or down to change the pitch. Each new pitch plays. Sideways snaps the length to a whole, half, quarter, eighth, or sixteenth.`
             }
-            className={`absolute z-10 touch-none rounded-full bg-transparent ${wordDrag?.over === hit.sourceIndex ? "outline outline-2 outline-primary" : ""}`}
+            className={`absolute z-10 touch-none rounded-full bg-transparent ${
+              selectedSet.has(hit.sourceIndex) || wordDrag?.over === hit.sourceIndex ? "outline outline-2 outline-primary" : ""
+            }`}
             style={{ left: hit.x - 16, top: hit.y - 14, width: 32, height: 28 }}
             onPointerDown={(event) => beginDrag(event, hit.sourceIndex)}
             onKeyDown={(event) => {
@@ -438,10 +499,10 @@ export function SheetMusic({
       <p className={`px-4 pb-3 text-sm ${look === "paper" ? "opacity-80" : "text-muted"}`}>
         {manuscript
           ? canEdit
-            ? "Drag a note up or down onto a name at the clef. Drag sideways and the length snaps to a whole, half, quarter, eighth, or sixteenth. Drag a word onto another note."
+            ? "The page fills in on the beat while you sing or play. Drag a note up or down and it sounds. Drag sideways and the length snaps to a whole, half, quarter, eighth, or sixteenth. Tap notes to choose them, then shift an octave. Drag a word onto another note."
             : lyricLine
               ? "Words land under the note you were singing. Play the line, then fix anything that missed."
-              : "Note names sit beside the clef. Set the time, then sing. Words will write themselves under the notes."
+              : "Treble and bass clefs share the page. Set the time, then sing or play. Notes land on the beat, and words write themselves underneath."
           : lyricLine
             ? "Words under the notes are what was sung. Sing them with the pitches."
             : "Open head, no stem: whole. Open with a stem: half. Filled: quarter. One flag: eighth. Two flags: sixteenth. A dot adds half again."}
@@ -457,6 +518,8 @@ function PitchNames({
   step,
   look,
   sung,
+  minPos = -6,
+  maxPos = 6,
 }: {
   x: number;
   middle: number;
@@ -464,15 +527,17 @@ function PitchNames({
   step: number;
   look: Look;
   sung: Set<number>;
+  minPos?: number;
+  maxPos?: number;
 }) {
   const ref = clef === "treble" ? pitchPlacement(71).step : pitchPlacement(50).step;
   const ink = look === "paper" ? "var(--paper-ink)" : "var(--fg)";
   const accent = look === "paper" ? "var(--mark)" : "var(--primary)";
   const line = look === "paper" ? "var(--paper-line)" : "var(--muted)";
+  const positions = Array.from({ length: maxPos - minPos + 1 }, (_, index) => minPos + index);
   return (
     <g>
-      {Array.from({ length: 13 }, (_, index) => {
-        const pos = index - 6;
+      {positions.map((pos) => {
         const staffStep = ref + pos;
         const y = middle - pos * step;
         const hot = sung.has(staffStep);
@@ -511,6 +576,78 @@ function placeWords(words: string[], centerX: number, y: number, sourceIndex: nu
     cursor += width + 4;
     return hit;
   });
+}
+
+function StaffLines({ x1, x2, y, gap, stroke }: { x1: number; x2: number; y: number; gap: number; stroke: string }) {
+  return (
+    <g>
+      {Array.from({ length: 5 }, (_, line) => (
+        <line key={line} x1={x1} x2={x2} y1={y + line * gap} y2={y + line * gap} stroke={stroke} strokeWidth={1.15} />
+      ))}
+    </g>
+  );
+}
+
+function Brace({ x, y1, y2 }: { x: number; y1: number; y2: number }) {
+  const mid = (y1 + y2) / 2;
+  const span = Math.max(1, y2 - y1);
+  return (
+    <path
+      d={`M ${x + 8} ${y1}
+          C ${x - span * 0.06} ${y1 + span * 0.16}, ${x - span * 0.1} ${mid - span * 0.08}, ${x + 1} ${mid}
+          C ${x - span * 0.1} ${mid + span * 0.08}, ${x - span * 0.06} ${y2 - span * 0.16}, ${x + 8} ${y2}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+    />
+  );
+}
+
+function ClefImage({ kind, x, anchorY, gap }: { kind: "treble" | "bass"; x: number; anchorY: number; gap: number }) {
+  const treble = kind === "treble";
+  const height = (treble ? 6.956 : 3.289) * gap;
+  const width = height * (treble ? TREBLE_ASPECT : BASS_ASPECT);
+  const y = anchorY - (treble ? TREBLE_G_FRACTION : BASS_F_FRACTION) * height;
+  return (
+    <image href={treble ? "/clefs/treble.svg" : "/clefs/bass.svg"} x={x} y={y} width={width} height={height} />
+  );
+}
+
+function restMiddle(notes: TargetNote[], sourceIndex: number, trebleMiddle: number, bassMiddle: number) {
+  for (let index = sourceIndex; index >= 0; index--) {
+    const midi = notes[index]?.midi ?? 0;
+    if (midi > 0) return midi >= 60 ? trebleMiddle : bassMiddle;
+  }
+  for (let index = sourceIndex + 1; index < notes.length; index++) {
+    const midi = notes[index]?.midi ?? 0;
+    if (midi > 0) return midi >= 60 ? trebleMiddle : bassMiddle;
+  }
+  return trebleMiddle;
+}
+
+function lyricOffsetGrand(notes: TargetNote[], step: number) {
+  const ref = pitchPlacement(71).step;
+  let below = step * 16 + 28;
+  for (const note of notes) {
+    if (!note.lyric || note.midi <= 0) continue;
+    const head = -(pitchPlacement(note.midi).step - ref) * step;
+    below = Math.max(below, head + 22);
+  }
+  return below;
+}
+
+function grandLedgerSlots(absStep: number) {
+  const trebleRef = pitchPlacement(71).step;
+  const bassRef = pitchPlacement(50).step;
+  const treblePos = absStep - trebleRef;
+  const bassPos = absStep - bassRef;
+  const spots: number[] = [];
+  if (treblePos >= 6) {
+    for (let slot = 6; slot <= treblePos; slot += 2) spots.push(slot);
+  } else if (bassPos <= -6) {
+    for (let slot = -6; slot >= bassPos; slot -= 2) spots.push(slot + (bassRef - trebleRef));
+  } else if (treblePos === -6) spots.push(-6);
+  return spots;
 }
 
 function lyricOffset(notes: TargetNote[], clef: "treble" | "bass", step: number) {
@@ -625,9 +762,12 @@ function NoteGlyph({
   clef,
   step,
   active,
+  selected = false,
   lyric,
   lyricDrop,
   look,
+  refStep,
+  grand = false,
 }: {
   glyph: Glyph;
   x: number;
@@ -635,12 +775,15 @@ function NoteGlyph({
   clef: "treble" | "bass";
   step: number;
   active: boolean;
+  selected?: boolean;
   lyric: string;
   lyricDrop: number;
   look: Look;
+  refStep?: number;
+  grand?: boolean;
 }) {
-  if (glyph.rest) return <Rest value={glyph.value} x={x} middle={middle} step={step} active={active} look={look} />;
-  const ref = clef === "treble" ? pitchPlacement(71).step : pitchPlacement(50).step;
+  if (glyph.rest) return <Rest value={glyph.value} x={x} middle={middle} step={step} active={active} selected={selected} look={look} />;
+  const ref = refStep ?? (clef === "treble" ? pitchPlacement(71).step : pitchPlacement(50).step);
   const pos = pitchPlacement(glyph.midi).step - ref;
   const y = middle - pos * step;
   const filled = beatsOf(glyph.value) < 2;
@@ -660,7 +803,7 @@ function NoteGlyph({
 
   return (
     <g stroke={color} fill={color}>
-      {ledgerPositions(pos).map((slot) => (
+      {(grand ? grandLedgerSlots(pitchPlacement(glyph.midi).step) : ledgerPositions(pos)).map((slot) => (
         <line
           key={slot}
           x1={headX - 12}
@@ -672,6 +815,9 @@ function NoteGlyph({
         />
       ))}
       {glyph.sharp ? <Sharp x={headX - 16} y={y} /> : null}
+      {selected ? (
+        <ellipse cx={headX} cy={y} rx={12} ry={9} fill="none" stroke="var(--primary)" strokeWidth={1.6} />
+      ) : null}
       <ellipse
         cx={headX}
         cy={y}
@@ -683,10 +829,10 @@ function NoteGlyph({
         strokeWidth={1.6}
       />
       {stem ? <line x1={stemX} x2={stemX} y1={y} y2={stemEnd} strokeWidth={1.4} /> : null}
-      {glyph.value === "eighth" || glyph.value === "16th" ? (
+      {glyph.value === "eighth" || glyph.value === "dotted-eighth" || glyph.value === "16th" ? (
         <Flag x={stemX} y={stemEnd} up={up} count={glyph.value === "16th" ? 2 : 1} />
       ) : null}
-      {glyph.value === "dotted-quarter" || glyph.value === "dotted-half" ? (
+      {glyph.value === "dotted-eighth" || glyph.value === "dotted-quarter" || glyph.value === "dotted-half" ? (
         <circle cx={headX + 14} cy={pos % 2 === 0 ? y - 4 : y} r={2.1} stroke="none" />
       ) : null}
       {glideY != null && !glyph.tieFrom ? (
@@ -763,6 +909,7 @@ function Rest({
   middle,
   step,
   active,
+  selected = false,
   look,
 }: {
   value: NoteValue;
@@ -770,33 +917,49 @@ function Rest({
   middle: number;
   step: number;
   active: boolean;
+  selected?: boolean;
   look: Look;
 }) {
   const fill = inkFor(active, look);
+  const ring = selected ? <circle cx={x} cy={middle} r={16} fill="none" stroke="var(--primary)" strokeWidth={1.6} /> : null;
+  const dot = value === "dotted-eighth" || value === "dotted-quarter" || value === "dotted-half";
+  const mark = <circle cx={x + 16} cy={middle - 2} r={2.1} fill={fill} />;
   if (value === "whole" || value === "half" || value === "dotted-half") {
     const y = value === "whole" ? middle - step - 3 : middle + 2;
-    return <rect x={x - 7} y={y} width={14} height={4} fill={fill} />;
+    return (
+      <g>
+        {ring}
+        <rect x={x - 7} y={y} width={14} height={4} fill={fill} />
+        {dot ? mark : null}
+      </g>
+    );
   }
-  if (value === "eighth" || value === "16th") {
+  if (value === "eighth" || value === "dotted-eighth" || value === "16th") {
     return (
       <g fill={fill} stroke={fill}>
+        {ring}
         <circle cx={x + 3} cy={middle - 10} r={2.5} />
         <path d={`M ${x + 3} ${middle - 8} C ${x - 4} ${middle - 1} ${x + 4} ${middle + 6} ${x - 1} ${middle + 14}`} fill="none" strokeWidth={1.5} />
         {value === "16th" ? <circle cx={x + 1} cy={middle - 2} r={2.2} /> : null}
+        {dot ? mark : null}
       </g>
     );
   }
   return (
-    <path
-      d={`M ${x} ${middle - 14}
-          c 7 2 4 7 -1 8
-          c 8 1 6 7 0 8
-          c 4 4 -2 8 0 11
-          c -6 -1 -3 -7 1 -8
-          c -7 -1 -8 -7 -1 -8
-          c 3 -5 -4 -7 1 -11 z`}
-      fill={fill}
-    />
+    <g>
+      {ring}
+      <path
+        d={`M ${x} ${middle - 14}
+            c 7 2 4 7 -1 8
+            c 8 1 6 7 0 8
+            c 4 4 -2 8 0 11
+            c -6 -1 -3 -7 1 -8
+            c -7 -1 -8 -7 -1 -8
+            c 3 -5 -4 -7 1 -11 z`}
+        fill={fill}
+      />
+      {dot ? mark : null}
+    </g>
   );
 }
 

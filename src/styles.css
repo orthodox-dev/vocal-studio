@@ -154,6 +154,18 @@ html[data-theme="wildflower"] {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+.capture-bar {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+@media (min-width: 48rem) {
+  .capture-bar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
