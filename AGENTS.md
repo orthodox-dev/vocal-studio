@@ -22,7 +22,7 @@ Development, testing, and edits stay on `bot-vocal-studio`. `main` is production
 
 Production is a Hostinger Node.js website, not Vercel. Nitro builds with the `node-server` preset, and Hostinger starts `.output/server/index.mjs`. The live site is `lemonchiffon-chamois-754344.hostingersite.com`. A push to `main` rebuilds it. Auth and the database stay off. Do not add a MySQL database or `DATABASE_URL` for this site.
 
-Stages 1–9 are done. The feature catalog in `FEATURES.md` is closed.
+Stages 1–9 are done. Stages 10–12 are the iPhone lyric follow-up. Their code is commit `3d6f544` on this branch. They are not confirmed on a phone, and they are not on `main`.
 
 - Stage 1, closed: five themes, Sunny morning by default. Commit `49c8366`.
 - Stage 2, closed: voice-aware exercise library. A category opens a setup for starting note, range, tempo, vowel, and repeats. Comfortable notes are the default. Notes outside that range are marked as a stretch.
@@ -37,6 +37,22 @@ Stages 1–9 are done. The feature catalog in `FEATURES.md` is closed.
 After stage 9, Capture can erase or add a note or a pause, snap a late entrance to beat one, and leave the metronome running until it is turned off. The click is not saved into the line.
 
 On Windows, run `npx vite dev --host 127.0.0.1 --port 8080`. `npm run dev` fails here because `scripts/with-app-env.mjs` cannot spawn `vite`.
+
+### iPhone lyric follow-up (stages 10–12)
+
+Real iPhone 15 Pro, deployed site, not local. The microphone permission was granted. Sung words never appeared. Whisper felt very slow. Nothing on the page showed that words were being written.
+
+What the code in `3d6f544` does:
+
+- Safari ignores `Cross-Origin-Embedder-Policy: credentialless`, so whisper’s threads never start. Production Nitro rules and `server/middleware/00-lyric-isolation.ts` send `require-corp`. Dev Vite stays `credentialless`. The Grok extensions script is proxied at `/grok-extensions.js` so that header does not block it.
+- `src/lib/monitor.ts` copies mic audio from the analyser. The old silent script processor does not run on iPhone.
+- `src/lib/whisper-ear.ts` transcribes about the last ten seconds while recording, without token timestamps, and runs one timed pass of the whole take on Stop.
+- If the page is still not isolated, `createLyricEar` starts in the record tap as the backup.
+- `src/components/capture-screen.tsx` shows a banner for loading, listening, the words themselves, writing, and failure.
+
+Next, only when B asks: deploy this branch somewhere that is not `main`. `lemonchiffon-chamois-754344.hostingersite.com` stays on `main`. `steelblue-deer-549679.hostingersite.com` (Steel Blue Deer) exists and held only the host’s coming-soon `default.php`. A deploy there was requested and then stopped before any push or upload. Do not deploy or push until B says so. Then sing on an iPhone and confirm isolation, that words land, and that the passes feel faster.
+
+Still open, separate from the iPhone test: the mobile layout pass. Library search changes scroll the page to the top. Begin sits at the bottom of the exercise setup. The Capture harmony panel floats. Buttons and the staff are too large on a narrow screen. After that pass looks right, carry the same compact layout to desktop. None of that is in `3d6f544`.
 
 **Depth lives in `.grok/references/*.md`**, read on demand as skills load
 theirs; the rules below name the file to open at each point it matters.

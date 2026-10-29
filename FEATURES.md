@@ -4,7 +4,7 @@ Planned features for the Cantara vocal trainer in this folder. Work on one featu
 
 When B asks to commit completed stages, update this file and `AGENTS.md` in that same commit, or immediately after. Mark each stage here closed or open to match the code. In `AGENTS.md`, record the branch, stack, done work, next work, and deferred items. The markdown must match the repo.
 
-**Handoff:** Stages 1–9 are closed.
+**Handoff:** Stages 1–9 are closed. Stages 10–12 are written on `bot-vocal-studio` in commit `3d6f544` and are not confirmed on a phone yet. Do not deploy them to `main`.
 
 Run locally on Windows with `npx vite dev --host 127.0.0.1 --port 8080` (`npm run dev` fails on Windows because `scripts/with-app-env.mjs` cannot spawn `vite`).
 
@@ -83,3 +83,31 @@ Done. On Capture, each bar gets a chord name above the staff. A guitar or piano 
 ## Capture edits after stage 9 — closed
 
 On Capture, Erase note, Add note, Erase pause, and Add pause edit the line. A new note or pause is a quarter, placed after the selection or at the end. Beat one drops every pause in front of the first note. A late entrance shifts the whole take so the first sound is beat one, and a rest later in the line stays. The metronome can stay on before, during, and after a take until it is turned off. It is not written into the line.
+
+## 10. Lyrics on a real iPhone — in code, not confirmed on a phone
+
+Tested on an iPhone 15 Pro against the deployed site, not the local server. The microphone permission was granted, and the sung words still never landed.
+
+Done in commit `3d6f544`, waiting for a phone check off `main`:
+
+- The live site sent `Cross-Origin-Embedder-Policy: credentialless`. iPhone Safari ignores that, so the page is not cross-origin isolated and whisper’s threaded WebAssembly never starts. The model file itself was already on the server.
+- Production responses now send `require-corp`, which is the value Safari isolates. The dev server stays on `credentialless`. The Grok extensions script has no CORS header, so production serves it from `/grok-extensions.js` on the same origin.
+- The recognizer was only fed through a silent script processor, which iPhone does not run. Capture now copies the microphone from the analyser path that already hears pitch.
+- If the page is still not isolated, Capture uses the phone’s speech recognition, started in the record tap. That path is the backup. The on-device model is the one to confirm.
+
+## 11. Faster word passes — in code, not confirmed on a phone
+
+Whisper felt very slow on the phone. The old pass re-read the whole take every eight seconds and always computed token times.
+
+Done in commit `3d6f544`:
+
+- While recording, each pass reads about the last ten seconds, skips token timestamps, and runs about every three seconds. A pass already running is not stacked.
+- Stop runs one full pass with token timestamps and writes those words onto the notes.
+
+## 12. Show words while they are heard — in code, not confirmed on a phone
+
+The singer could not tell whether Capture had picked up any words. The only cue was a small status line under the control bar.
+
+Done in commit `3d6f544`:
+
+- A banner at the top of Capture says when the model is loading, when it is listening, and prints the words as they arrive. After Stop it says it is writing them onto the notes. A failure stays in that same banner.
