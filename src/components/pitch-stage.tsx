@@ -33,7 +33,7 @@ export function pitchBounds(notes: TargetNote[], extra: number[] = []): PitchBou
 }
 
 export function stageHeight(bounds: PitchBounds) {
-  return Math.min(520, Math.max(268, Math.round((bounds.max - bounds.min) * 16 + 32)));
+  return Math.min(320, Math.max(180, Math.round((bounds.max - bounds.min) * 10 + 24)));
 }
 
 export function rollMap(width: number, height: number, bounds: PitchBounds, span: number) {

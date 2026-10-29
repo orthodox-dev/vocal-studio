@@ -13,7 +13,7 @@ export function SettingsScreen() {
 
   return (
     <div className="px-4 pt-6 md:px-10 md:pt-10">
-      <h1 className="font-display text-4xl leading-tight md:text-5xl">Settings</h1>
+      <h1 className="font-display text-2xl leading-tight md:text-3xl">Settings</h1>
       <p className="mt-2 max-w-prose text-sm text-muted">
         Everything stays in this browser. There is no account and no upload.
       </p>

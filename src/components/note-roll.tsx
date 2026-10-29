@@ -238,9 +238,9 @@ export function NoteRoll({
                 className={`absolute touch-none ${selected.includes(item.index) ? "outline outline-2 outline-primary" : ""}`}
                 style={{
                   left: item.x,
-                  top: item.y - Math.max(lane, 36) / 2,
+                  top: item.y - Math.max(lane, 28) / 2,
                   width: Math.max(22, item.w - 2),
-                  height: Math.max(lane, 36),
+                  height: Math.max(lane, 28),
                 }}
                 onPointerDown={(event) => pointerDown(event, item.index, "move")}
                 onKeyDown={(event) => {

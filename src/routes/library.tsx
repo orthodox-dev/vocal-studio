@@ -35,7 +35,11 @@ function LibraryPage() {
     <LibraryScreen
       search={search}
       onSearch={(next) => {
-        void navigate({ to: "/library", search: next });
+        void navigate({
+          to: "/library",
+          search: next,
+          resetScroll: next.type !== search.type,
+        });
       }}
     />
   );

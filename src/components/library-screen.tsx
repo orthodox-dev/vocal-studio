@@ -64,7 +64,7 @@ function Catalog({
 }) {
   return (
     <>
-      <h1 className="font-display text-4xl leading-tight md:text-5xl">Exercise library</h1>
+      <h1 className="font-display text-2xl leading-tight md:text-3xl">Exercise library</h1>
       <p className="mt-2 max-w-prose text-sm text-muted">
         Pick a pattern, then set the starting note, the range, and the tempo.
       </p>
@@ -82,16 +82,16 @@ function Catalog({
           and the starting note will land in that range.
         </p>
       )}
-      <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <ul className="mt-4 grid grid-cols-2 gap-2">
         {PRACTICE_TYPES.map((item) => (
           <li key={item.id}>
             <button
               type="button"
               onClick={() => onSearch({ type: item.id, level: "all" })}
-              className="h-full w-full rounded-2xl border border-line bg-surface p-4 text-left"
+              className="h-full w-full rounded-2xl border border-line bg-surface p-3 text-left"
             >
-              <span className="block font-medium">{item.label}</span>
-              <span className="mt-1 block text-sm text-muted">{item.copy}</span>
+              <span className="block text-sm font-medium">{item.label}</span>
+              <span className="mt-1 block text-xs leading-snug text-muted">{item.copy}</span>
             </button>
           </li>
         ))}
@@ -143,7 +143,7 @@ function Setup({
         <ChevronLeft className="h-4 w-4" aria-hidden />
         All exercises
       </button>
-      <h1 className="mt-2 font-display text-4xl leading-tight md:text-5xl">{meta.label}</h1>
+      <h1 className="mt-1 font-display text-2xl leading-tight md:text-3xl">{meta.label}</h1>
       <p className="mt-2 max-w-prose text-sm text-muted">{meta.copy}</p>
       {comfort ? (
         <p className="mt-4 max-w-xl rounded-2xl border border-primary bg-surface px-4 py-3 text-sm">
@@ -160,7 +160,7 @@ function Setup({
       )}
 
       <div className="mt-6 max-w-xl border-t border-line">
-        <label className="block border-b border-line py-4">
+        <label className="block border-b border-line py-3">
           <span className="flex items-baseline justify-between gap-3">
             <span className="font-medium">Starting note</span>
             {comfort ? (
@@ -214,7 +214,7 @@ function Setup({
           </select>
         </label>
 
-        <label className="block border-b border-line py-4">
+        <label className="block border-b border-line py-3">
           <span className="flex items-baseline justify-between gap-3">
             <span className="font-medium">Range</span>
             <span className={topOutside ? "text-sm font-medium text-clay" : "text-sm font-medium text-primary"}>
@@ -254,7 +254,7 @@ function Setup({
           )}
         </label>
 
-        <fieldset className="border-b border-line py-4">
+        <fieldset className="border-b border-line py-3">
           <legend className="font-medium">Tempo</legend>
           <p className="mt-1 text-sm text-muted">How long each note is held.</p>
           <div className="mt-3 flex gap-2">
@@ -267,9 +267,9 @@ function Setup({
         </fieldset>
 
         {type === "lip-trill" ? (
-          <p className="border-b border-line py-4 text-sm text-muted">The sound is the lip trill, so there is no vowel to set.</p>
+          <p className="border-b border-line py-3 text-sm text-muted">The sound is the lip trill, so there is no vowel to set.</p>
         ) : (
-          <fieldset className="border-b border-line py-4">
+          <fieldset className="border-b border-line py-3">
             <legend className="font-medium">Vowel</legend>
             <div className="mt-3 flex gap-2">
               {VOWELS.map((item) => (
@@ -281,7 +281,7 @@ function Setup({
           </fieldset>
         )}
 
-        <fieldset className="border-b border-line py-4">
+        <fieldset className="border-b border-line py-3">
           <legend className="font-medium">Repeats</legend>
           <div className="mt-3 flex gap-2">
             {[1, 2, 3].map((count) => (
@@ -295,7 +295,7 @@ function Setup({
 
       <div className="mt-6 max-w-xl rounded-2xl border border-line bg-surface p-4">
         <p className="text-sm text-muted">This take</p>
-        <p className="mt-1 font-display text-3xl">{exercise.name}</p>
+        <p className="mt-1 font-display text-xl leading-tight">{exercise.name}</p>
         <p className="mt-2 text-sm">
           {(totalDuration(exercise.notes) / 1000).toFixed(1)}s
           {comfort ? (
@@ -315,13 +315,16 @@ function Setup({
         ) : null}
       </div>
 
-      <Link
-        to="/practice/$id"
-        params={{ id: exercise.id }}
-        className="mt-6 inline-flex min-h-12 items-center justify-center rounded-full bg-primary px-6 text-lg font-medium text-ink"
-      >
-        Begin
-      </Link>
+      <div className="fixed inset-x-0 bottom-16 z-10 border-t border-line bg-bg px-4 py-2 md:static md:z-auto md:mt-4 md:max-w-xl md:border-0 md:bg-transparent md:px-0 md:py-0">
+        <Link
+          to="/practice/$id"
+          params={{ id: exercise.id }}
+          className="flex min-h-11 w-full items-center justify-center rounded-full bg-primary px-5 text-sm font-medium text-ink md:inline-flex md:w-auto"
+        >
+          Begin
+        </Link>
+      </div>
+      <div className="h-16 md:hidden" aria-hidden />
     </>
   );
 }

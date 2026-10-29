@@ -137,11 +137,11 @@ export function VoiceScreen() {
 
   return (
     <div className="px-4 pt-6 md:px-10 md:pt-10">
-      <h1 className="font-display text-4xl leading-tight md:text-5xl">Find your voice</h1>
+      <h1 className="font-display text-2xl leading-tight md:text-3xl">Find your voice</h1>
       <p className="mt-2 max-w-prose text-sm text-muted">
         Sing do–re–mi–fa–sol anywhere that feels easy. About eight seconds. Cantara names the voice from the center of those notes — bass through soprano — and points at a matching five-note exercise.
       </p>
-      <p className="mt-8 font-display text-7xl leading-none">{phase === "run" ? name : "—"}</p>
+      <p className="mt-4 font-display text-4xl leading-none">{phase === "run" ? name : "—"}</p>
       <p className="mt-3 text-sm tabular-nums text-muted">
         {phase === "run" ? `${(left / 1000).toFixed(1)}s left` : "Comfortable, not loud"}
       </p>
@@ -163,7 +163,7 @@ export function VoiceScreen() {
       {shown ? (
         <section className="mt-6 rounded-3xl border border-line bg-surface p-5">
           <p className="text-sm text-muted">{shown.sample ? "Sample label" : "From your five notes"}</p>
-          <p className="mt-2 font-display text-4xl">{shown.label}</p>
+          <p className="mt-2 font-display text-2xl">{shown.label}</p>
           <p className="mt-2 text-sm text-muted">{shown.blurb}</p>
           <p className="mt-2 text-sm text-muted">Five-note span {voiceRangeLabel(shown, a4)}.</p>
           {suggestion ? (

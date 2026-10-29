@@ -103,11 +103,11 @@ export function RangeScreen() {
 
   return (
     <div className="px-4 pt-6 md:px-10 md:pt-10">
-      <h1 className="font-display text-4xl leading-tight md:text-5xl">Range sweep</h1>
+      <h1 className="font-display text-2xl leading-tight md:text-3xl">Range sweep</h1>
       <p className="mt-2 max-w-prose text-sm text-muted">
         Twelve seconds. Start at the bottom of an easy voice, slide to the top, then come back down. Don’t push a shout or a whisper.
       </p>
-      <p className="mt-8 font-display text-7xl leading-none">{phase === "ready" && !result ? "—" : name}</p>
+      <p className="mt-4 font-display text-4xl leading-none">{phase === "ready" && !result ? "—" : name}</p>
       <p className="mt-3 text-sm tabular-nums text-muted">
         {phase === "run" ? `${(left / 1000).toFixed(1)}s left` : "Ready when you are"}
       </p>
@@ -121,7 +121,7 @@ export function RangeScreen() {
       {result ? (
         <section className="mt-6 rounded-3xl border border-line bg-surface p-5">
           <p className="text-sm text-muted">Saved for today</p>
-          <p className="mt-2 font-display text-4xl">
+          <p className="mt-2 font-display text-2xl">
             {midiToName(69 + 12 * Math.log2(result.low / a4))}
             <span className="text-muted"> – </span>
             {midiToName(69 + 12 * Math.log2(result.high / a4))}

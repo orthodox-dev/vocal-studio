@@ -22,7 +22,7 @@ Development, testing, and edits stay on `bot-vocal-studio`. `main` is production
 
 Production is a Hostinger Node.js website, not Vercel. Nitro builds with the `node-server` preset, and Hostinger starts `.output/server/index.mjs`. The live site is `lemonchiffon-chamois-754344.hostingersite.com`. A push to `main` rebuilds it. Auth and the database stay off. Do not add a MySQL database or `DATABASE_URL` for this site.
 
-Stages 1–9 are done. Stages 10–12 are the iPhone lyric follow-up. Their code is commit `3d6f544` on this branch. They are not confirmed on a phone, and they are not on `main`.
+Stages 1–9 are done. Stages 10–12 are the iPhone lyric follow-up. Their code is commit `3d6f544` on this branch. They are not confirmed on a phone, and they are not on `main`. The layout pass after that is on this branch too: the same compact screens on a phone and on a wide window.
 
 - Stage 1, closed: five themes, Sunny morning by default. Commit `49c8366`.
 - Stage 2, closed: voice-aware exercise library. A category opens a setup for starting note, range, tempo, vowel, and repeats. Comfortable notes are the default. Notes outside that range are marked as a stretch.
@@ -52,7 +52,9 @@ What the code in `3d6f544` does:
 
 Next, only when B asks: deploy this branch somewhere that is not `main`. `lemonchiffon-chamois-754344.hostingersite.com` stays on `main`. `steelblue-deer-549679.hostingersite.com` (Steel Blue Deer) exists and held only the host’s coming-soon `default.php`. A deploy there was requested and then stopped before any push or upload. Do not deploy or push until B says so. Then sing on an iPhone and confirm isolation, that words land, and that the passes feel faster.
 
-Still open, separate from the iPhone test: the mobile layout pass. Library search changes scroll the page to the top. Begin sits at the bottom of the exercise setup. The Capture harmony panel floats. Buttons and the staff are too large on a narrow screen. After that pass looks right, carry the same compact layout to desktop. None of that is in `3d6f544`.
+The layout pass is done on this branch, after `3d6f544`. Library setup keeps the page where it is when a field changes, and opening another exercise still starts at the top. Begin stays above the tab bar. The harmony panel sits in the page, under the staff on a phone and beside it on a wide screen. Titles, capture controls, and the grand staff are smaller, and a wide window uses those same sizes. Capture’s controls sit in short rows so the staff is on the first screen.
+
+Still open: sing on a phone and confirm stages 10–12. Do not deploy or push until B says so.
 
 **Depth lives in `.grok/references/*.md`**, read on demand as skills load
 theirs; the rules below name the file to open at each point it matters.

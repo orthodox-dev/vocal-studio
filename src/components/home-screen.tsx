@@ -36,20 +36,20 @@ export function HomeScreen() {
     <div className="px-4 pt-6 md:px-10 md:pt-10">
       <header className="flex items-end justify-between gap-4 md:hidden">
         <div>
-          <p className="font-display text-4xl italic leading-none">Cantara</p>
+          <p className="font-display text-3xl italic leading-none">Cantara</p>
           <p className="mt-2 text-sm text-muted">Vocal studio</p>
         </div>
         <LocalDate pattern="EEE d MMM" className="text-sm tabular-nums text-muted" />
       </header>
       <header className="hidden md:block">
         <LocalDate pattern="EEEE, d MMMM" className="text-sm text-muted" />
-        <h1 className="mt-2 font-display text-5xl leading-tight">Where does the voice sit today?</h1>
+        <h1 className="mt-2 font-display text-3xl leading-tight">Where does the voice sit today?</h1>
       </header>
 
       <Link to="/voice" className="mt-6 flex items-center justify-between gap-4 rounded-3xl border border-line bg-surface p-5 md:mt-8">
         <span className="min-w-0">
           <span className="block text-sm text-muted">Voice type</span>
-          <span className="mt-1 block font-display text-3xl leading-none">{voice ? voice.label : "Not named yet"}</span>
+          <span className="mt-1 block font-display text-2xl leading-none">{voice ? voice.label : "Not named yet"}</span>
           <span className="mt-2 block text-sm text-muted">
             {voice
               ? `${voice.sample ? "Sample · " : ""}${voiceRangeLabel(voice, a4)}. ${voice.blurb}`
@@ -63,7 +63,7 @@ export function HomeScreen() {
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-sm text-muted">Known range</p>
-            <p className="mt-2 font-display text-4xl leading-none md:text-5xl">
+            <p className="mt-2 font-display text-3xl leading-none">
               {low && high ? (
                 <>
                   {midiToName(69 + 12 * Math.log2(low / a4))}
@@ -224,7 +224,7 @@ function Stat({
         {icon}
         {label}
       </dt>
-      <dd className="mt-1 font-display text-3xl tabular-nums leading-none">{value}</dd>
+      <dd className="mt-1 font-display text-2xl tabular-nums leading-none">{value}</dd>
       <p className="mt-1 text-xs text-muted">{hint}</p>
     </div>
   );

@@ -33,8 +33,8 @@ export function ResultsScreen({ id }: { id: string }) {
         {typeLabel(session.exerciseType)} · {levelLabel(session.level)}
         {session.sample ? " · sample voice" : ""} · {format(new Date(session.date), "d MMM, HH:mm")}
       </p>
-      <h1 className="mt-2 font-display text-3xl leading-tight">{session.exerciseName}</h1>
-      <p className="mt-6 font-display text-7xl tabular-nums leading-none">{Math.round(session.score)}</p>
+      <h1 className="mt-2 font-display text-2xl leading-tight">{session.exerciseName}</h1>
+      <p className="mt-4 font-display text-5xl tabular-nums leading-none">{Math.round(session.score)}</p>
       <p className="mt-2 text-lg">{session.empty ? "No confident pitch in that take." : scoreLabel(session.score)}</p>
 
       <dl className="mt-6 grid grid-cols-3 gap-3">

@@ -38,7 +38,7 @@ export function HarmonyPanel({ bars, activeBar, live, listening }: Props) {
 
   return (
     <section
-      className="fixed inset-x-0 bottom-20 z-30 border-t border-line bg-bg px-4 pb-3 md:bottom-0 lg:static lg:z-auto lg:w-72 lg:shrink-0 lg:self-start lg:border-l lg:border-t-0 lg:bg-transparent lg:px-4 lg:pb-0 lg:sticky lg:top-40"
+      className="mt-4 rounded-2xl border border-line bg-surface px-4 py-3 lg:sticky lg:top-4 lg:mt-0 lg:w-64 lg:shrink-0 lg:self-start"
       aria-label="Harmony"
     >
       <div className="flex items-center gap-3">
@@ -50,7 +50,7 @@ export function HarmonyPanel({ bars, activeBar, live, listening }: Props) {
         >
           <span>
             <span className="block text-sm text-muted">Harmony</span>
-            <span className="font-display text-2xl leading-none">{current?.symbol ?? "—"}</span>
+            <span className="font-display text-xl leading-none">{current?.symbol ?? "—"}</span>
           </span>
           {open ? <ChevronDown className="h-5 w-5" aria-hidden /> : <ChevronUp className="h-5 w-5" aria-hidden />}
         </button>

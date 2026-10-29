@@ -94,9 +94,9 @@ export function SheetMusic({
   useEffect(() => () => stopDrag.current?.(), []);
 
   const grand = manuscript;
-  const gap = pitchGuide ? 32 : grand ? 16 : 12;
+  const gap = pitchGuide ? (width < 720 ? 16 : 18) : grand ? (width < 720 ? 14 : 16) : 12;
   const step = gap / 2;
-  const nameW = pitchGuide ? 46 : 0;
+  const nameW = pitchGuide ? (width < 720 ? 34 : 40) : 0;
   const trebleHeight = grand ? gap * 6.956 : 0;
   const bassHeight = grand ? gap * 3.289 : 0;
   const trebleWidth = trebleHeight * TREBLE_ASPECT;

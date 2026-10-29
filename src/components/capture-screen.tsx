@@ -652,17 +652,17 @@ export function CaptureScreen() {
   const lyricBanner = lyricBannerFor(phase, hearing, lyricNote);
 
   return (
-    <div className={`px-4 pt-4 md:px-10 md:pt-6 ${showChords ? "pb-16 lg:pb-0" : ""}`}>
+    <div className="px-4 pt-4 md:px-10 md:pt-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="font-display text-3xl leading-none md:text-4xl">Capture</h1>
-        <label className="min-w-0 w-full sm:w-72" htmlFor="line-title">
+        <h1 className="font-display text-2xl leading-none">Capture</h1>
+        <label className="min-w-0 flex-1" htmlFor="line-title">
           <span className="sr-only">Title</span>
           <input
             id="line-title"
             value={title}
             placeholder="Line title"
             onChange={(event) => setTitle(event.target.value)}
-            className="h-11 w-full rounded-full border border-line bg-surface px-4 text-fg"
+            className="h-11 w-full rounded-full border border-line bg-surface px-4 text-sm text-fg"
           />
         </label>
       </div>
@@ -678,46 +678,46 @@ export function CaptureScreen() {
             {lyricBanner.live ? <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-primary" aria-hidden /> : null}
             {lyricBanner.title}
           </p>
-          <p className="mt-1 font-display text-2xl leading-tight md:text-3xl">{lyricBanner.body}</p>
+          <p className="mt-1 text-base leading-snug">{lyricBanner.body}</p>
         </div>
       ) : null}
 
       <div className="capture-bar -mx-4 mt-3 border-b border-line bg-bg px-4 pb-3 md:-mx-10 md:px-10">
-        <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
+        <div className="flex items-center gap-2 overflow-x-auto md:flex-wrap">
           {phase === "idle" ? (
-            <Button className="w-full md:w-auto" onClick={() => void start()}>
+            <Button className="shrink-0 px-3 text-sm" onClick={() => void start()}>
               <Mic className="h-4 w-4" aria-hidden />
               Record
             </Button>
           ) : (
-            <Button className="w-full md:w-auto" variant="clay" onClick={stop}>
+            <Button className="shrink-0 px-3 text-sm" variant="clay" onClick={stop}>
               <Square className="h-4 w-4" aria-hidden />
               Stop
             </Button>
           )}
-          <Button className="w-full md:w-auto" variant="quiet" onClick={() => void playSample()} disabled={!canPlay && !playing}>
+          <Button className="shrink-0 px-3 text-sm" variant="quiet" onClick={() => void playSample()} disabled={!canPlay && !playing}>
             {playing ? <Square className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
             {playing ? "Stop play" : "Play"}
           </Button>
-          <Button className="w-full md:w-auto" variant="quiet" onClick={save} disabled={!canSave}>
+          <Button className="shrink-0 px-3 text-sm" variant="quiet" onClick={save} disabled={!canSave}>
             Save
           </Button>
           {saved ? (
-            <Button className="w-full md:w-auto" variant="quiet" onClick={() => void navigate({ to: "/practice/$id", params: { id: saved } })}>
+            <Button className="shrink-0 px-3 text-sm" variant="quiet" onClick={() => void navigate({ to: "/practice/$id", params: { id: saved } })}>
               Practice
             </Button>
           ) : null}
-          <Button className="w-full md:w-auto" variant="quiet" onClick={() => applyOctave(-1)} disabled={!canShift}>
+          <Button className="shrink-0 px-3 text-sm" variant="quiet" onClick={() => applyOctave(-1)} disabled={!canShift}>
             <ChevronDown className="h-4 w-4" aria-hidden />
             Octave down
           </Button>
-          <Button className="w-full md:w-auto" variant="quiet" onClick={() => applyOctave(1)} disabled={!canShift}>
+          <Button className="shrink-0 px-3 text-sm" variant="quiet" onClick={() => applyOctave(1)} disabled={!canShift}>
             <ChevronUp className="h-4 w-4" aria-hidden />
             Octave up
           </Button>
           {picked.length ? (
             <Button
-              className="w-full md:w-auto"
+              className="shrink-0 px-3 text-sm"
               variant="ghost"
               onClick={() => {
                 setPicked([]);
@@ -728,37 +728,34 @@ export function CaptureScreen() {
             </Button>
           ) : null}
           {phase === "count" ? (
-            <p className="col-span-2 font-display text-4xl leading-none tabular-nums md:col-span-1" aria-live="assertive">
+            <p className="font-display text-2xl leading-none tabular-nums" aria-live="assertive">
               {countBeat}
             </p>
           ) : null}
-          {phase === "rec" ? <p className="col-span-2 font-display text-3xl leading-none md:col-span-1">{noteName}</p> : null}
-        </div>
-
-        <div className="mt-2 grid grid-cols-2 gap-2 md:flex md:flex-wrap">
+          {phase === "rec" ? <p className="shrink-0 font-display text-2xl leading-none">{noteName}</p> : null}
           <Button
-            className="col-span-2 w-full md:w-auto"
+            className="shrink-0 px-3 text-sm"
             variant="quiet"
             disabled={!canBeatOne}
             onClick={toBeatOne}
           >
             Beat one
           </Button>
-          <Button className="w-full md:w-auto" variant="quiet" disabled={!canEditLine || !notePicked} onClick={() => erase("note")}>
+          <Button className="shrink-0 px-3 text-sm" variant="quiet" disabled={!canEditLine || !notePicked} onClick={() => erase("note")}>
             Erase note
           </Button>
-          <Button className="w-full md:w-auto" variant="quiet" disabled={!canEditLine} onClick={() => addEvent("note")}>
+          <Button className="shrink-0 px-3 text-sm" variant="quiet" disabled={!canEditLine} onClick={() => addEvent("note")}>
             Add note
           </Button>
-          <Button className="w-full md:w-auto" variant="quiet" disabled={!canEditLine || !pausePicked} onClick={() => erase("pause")}>
+          <Button className="shrink-0 px-3 text-sm" variant="quiet" disabled={!canEditLine || !pausePicked} onClick={() => erase("pause")}>
             Erase pause
           </Button>
-          <Button className="w-full md:w-auto" variant="quiet" disabled={!canEditLine} onClick={() => addEvent("pause")}>
+          <Button className="shrink-0 px-3 text-sm" variant="quiet" disabled={!canEditLine} onClick={() => addEvent("pause")}>
             Add pause
           </Button>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="mt-2 flex items-center gap-2 overflow-x-auto md:flex-wrap">
           <span className="text-sm text-muted">Source</span>
           {SOURCES.map((item) => (
             <Chip
@@ -775,6 +772,7 @@ export function CaptureScreen() {
             </Chip>
           ))}
           <Button
+            className="shrink-0 px-3 text-sm"
             variant={showChords ? "primary" : "ghost"}
             aria-pressed={showChords}
             onClick={() => setShowChords((open) => !open)}
@@ -783,8 +781,8 @@ export function CaptureScreen() {
           </Button>
         </div>
         {source === "voice" ? (
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <label className="flex h-11 items-center gap-2 text-sm" htmlFor="voice-type">
+          <div className="mt-2 flex items-center gap-2 overflow-x-auto md:flex-wrap">
+            <label className="flex h-11 shrink-0 items-center gap-2 text-sm" htmlFor="voice-type">
               <span className="shrink-0">Voice</span>
               <select
                 id="voice-type"
@@ -801,14 +799,14 @@ export function CaptureScreen() {
                 ))}
               </select>
             </label>
-            <p className="text-sm text-muted">Comfortable range {comfort.names}.</p>
+            <p className="shrink-0 text-xs text-muted">{comfort.names}</p>
           </div>
         ) : (
-          <p className="mt-2 text-sm text-muted">Played notes stay where you played them, including the low and high ends. Chords are heard while you record.</p>
+          <p className="shrink-0 text-xs text-muted">Played notes stay where you played them.</p>
         )}
 
-        <div className="mt-2 grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
-          <label className="flex h-11 w-full min-w-0 items-center gap-2 text-sm md:w-auto">
+        <div className="mt-2 flex items-center gap-2 overflow-x-auto md:flex-wrap">
+          <label className="flex h-11 shrink-0 items-center gap-2 text-sm">
             <span className="shrink-0">Time</span>
             <select
               aria-label="Time signature"
@@ -836,7 +834,7 @@ export function CaptureScreen() {
               ))}
             </select>
           </label>
-          <label className="flex h-11 w-full min-w-0 items-center gap-2 text-sm md:w-auto">
+          <label className="flex h-11 shrink-0 items-center gap-2 text-sm">
             <span className="shrink-0">Tempo</span>
             <input
               aria-label="Tempo in beats per minute"
@@ -856,7 +854,7 @@ export function CaptureScreen() {
             />
           </label>
           <Button
-            className="w-full md:w-auto"
+            className="shrink-0 px-3 text-sm"
             variant={metronome ? "primary" : "ghost"}
             aria-pressed={metronome}
             onClick={() => {
@@ -879,7 +877,7 @@ export function CaptureScreen() {
           >
             Metronome
           </Button>
-          <label className="flex h-11 w-full min-w-0 items-center gap-2 text-sm md:w-auto">
+          <label className="flex h-11 shrink-0 items-center gap-2 text-sm">
             <span className="shrink-0">Language</span>
             <select
               aria-label="Lyric language"
@@ -895,7 +893,7 @@ export function CaptureScreen() {
               ))}
             </select>
           </label>
-          <label className="col-span-2 flex h-11 w-full min-w-0 items-center gap-3 text-sm md:col-span-1 md:w-56">
+          <label className="flex h-11 min-w-48 shrink-0 items-center gap-3 text-sm">
             <span className="shrink-0">Volume</span>
             <input
               className="min-w-0 flex-1"
@@ -921,7 +919,7 @@ export function CaptureScreen() {
           manuscript
           pitchGuide
           title={title || "Untitled line"}
-          minSystems={3}
+          minSystems={2}
           notes={shown}
           meter={meter}
           quarterMs={quarter}

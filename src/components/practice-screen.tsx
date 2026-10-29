@@ -353,7 +353,7 @@ function PracticeSession({
       <p className="mt-2 text-sm text-muted">
         {typeLabel(exercise.type)} · {levelLabel(exercise.level)} · {exerciseSpan(exercise)}
       </p>
-      <h1 className="mt-1 font-display text-3xl leading-tight md:text-4xl">{exercise.name}</h1>
+      <h1 className="mt-1 font-display text-2xl leading-tight md:text-3xl">{exercise.name}</h1>
       <p className="mt-2 max-w-prose text-sm text-muted">{exercise.blurb}</p>
 
       <div className="mt-5">
@@ -367,7 +367,7 @@ function PracticeSession({
       <div className="mt-6 grid grid-cols-[1fr_auto] items-end gap-4">
         <div>
           <p className="text-sm text-muted">{phase === "run" && readout.goal ? `Target · ${readout.goal}` : "Your pitch"}</p>
-          <p className="font-display text-6xl leading-none md:text-7xl">{readout.name}</p>
+          <p className="font-display text-4xl leading-none">{readout.name}</p>
           {phase === "run" && exercise.notes[activeIndex]?.lyric ? (
             <p className="mt-2 font-display text-3xl leading-none">{exercise.notes[activeIndex].lyric}</p>
           ) : null}
@@ -399,7 +399,7 @@ function PracticeSession({
         />
         {phase === "count" ? (
           <div className="absolute inset-0 flex items-center justify-center bg-bg">
-            <p className="font-display text-7xl">{count}</p>
+            <p className="font-display text-5xl">{count}</p>
           </div>
         ) : null}
       </div>

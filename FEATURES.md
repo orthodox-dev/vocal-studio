@@ -4,7 +4,7 @@ Planned features for the Cantara vocal trainer in this folder. Work on one featu
 
 When B asks to commit completed stages, update this file and `AGENTS.md` in that same commit, or immediately after. Mark each stage here closed or open to match the code. In `AGENTS.md`, record the branch, stack, done work, next work, and deferred items. The markdown must match the repo.
 
-**Handoff:** Stages 1–9 are closed. Stages 10–12 are written on `bot-vocal-studio` in commit `3d6f544` and are not confirmed on a phone yet. Do not deploy them to `main`.
+**Handoff:** Stages 1–9 are closed. Stages 10–12 are written on `bot-vocal-studio` in commit `3d6f544` and are not confirmed on a phone yet. The layout pass below is on this branch and is not on `main`. Do not deploy either to `main`.
 
 Run locally on Windows with `npx vite dev --host 127.0.0.1 --port 8080` (`npm run dev` fails on Windows because `scripts/with-app-env.mjs` cannot spawn `vite`).
 
@@ -111,3 +111,12 @@ The singer could not tell whether Capture had picked up any words. The only cue 
 Done in commit `3d6f544`:
 
 - A banner at the top of Capture says when the model is loading, when it is listening, and prints the words as they arrive. After Stop it says it is writing them onto the notes. A failure stays in that same banner.
+
+## Layout pass — closed
+
+The same compact layout on a phone and on a wide window. The music stays the page. The controls stay small enough that the context still fits.
+
+- Changing a field in the exercise setup does not jump the page to the top. Opening a different exercise still starts at the top.
+- Begin stays above the tab bar on a narrow screen.
+- The harmony panel sits in the page. On a phone it is under the staff. On a wide screen it is beside the staff.
+- Page titles, Capture’s buttons, and the grand staff are smaller. Capture’s controls sit in short rows, and the staff is on the first screen. A wide window uses those same sizes.
