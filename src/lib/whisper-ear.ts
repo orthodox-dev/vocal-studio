@@ -19,8 +19,8 @@ export function whisperIsolated() {
 let enginePromise: Promise<FileTranscriber> | null = null;
 
 export function preloadWhisper() {
-  if (typeof window === "undefined") return;
-  void loadEngine().catch(() => {});
+  if (typeof window === "undefined" || !whisperIsolated()) return Promise.resolve();
+  return loadEngine().then(() => undefined);
 }
 
 function loadEngine() {
@@ -59,6 +59,13 @@ function wordsFromResult(result: TranscribeResult): HeardWord[] {
   );
 }
 
+const LIVE_SAMPLES = 16000 * 10;
+
+function tailPcm(pcm: Float32Array, maxSamples: number) {
+  if (pcm.length <= maxSamples) return pcm;
+  return pcm.subarray(pcm.length - maxSamples);
+}
+
 /** Local whisper.cpp ear. The model file is loaded from this app, and the audio stays in memory. */
 export function openWhisperEar(
   lang: LyricLang,
@@ -71,41 +78,60 @@ export function openWhisperEar(
   let accepting = true;
   let samples = 0;
   let job = 0;
+  let busy = false;
+  let again = false;
 
   const speak = () => onHeard(words.map((word) => word.word).join(" "));
 
-  const transcribe = async (snapshot: Float32Array, id: number) => {
-    if (snapshot.length < 16000) return;
+  const transcribe = async (snapshot: Float32Array, id: number, timed: boolean) => {
+    const slice = timed ? snapshot : tailPcm(snapshot, LIVE_SAMPLES);
+    if (slice.length < 8000) return;
     const engine = await loadEngine();
-    const file = new File([encodeWav(snapshot)], "take.wav", { type: "audio/wav" });
+    const file = new File([encodeWav(slice)], "take.wav", { type: "audio/wav" });
     const result = await engine.transcribe(file, {
       lang,
       translate: false,
-      token_timestamps: true,
-      split_on_word: true,
+      token_timestamps: timed,
+      split_on_word: timed,
       max_len: 0,
       suppress_non_speech: false,
     });
     if (id !== job) return;
-    words = wordsFromResult(result);
+    const offsetMs = ((snapshot.length - slice.length) / 16000) * 1000;
+    const heard = wordsFromResult(result).map((word) => ({ ...word, tMs: word.tMs + offsetMs }));
+    if (timed) words = heard;
+    else words = words.filter((word) => word.tMs < offsetMs - 400).concat(heard);
     speak();
   };
 
-  const enqueue = (snapshot: Float32Array) => {
+  const enqueue = (snapshot: Float32Array, timed: boolean) => {
     const id = ++job;
-    chain = chain
-      .then(() => transcribe(snapshot, id))
+    busy = true;
+    const run = chain
+      .then(() => transcribe(snapshot, id, timed))
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : "The on-device recognizer stopped.";
         onFail(message);
       });
+    chain = run.finally(() => {
+      if (id !== job) return;
+      busy = false;
+      if (again && accepting) {
+        again = false;
+        enqueue(concatPcm(chunks), false);
+      }
+    });
     return chain;
   };
 
   const timer = window.setInterval(() => {
-    if (!accepting || samples < 16000 * 2) return;
-    void enqueue(concatPcm(chunks));
-  }, 8000);
+    if (!accepting || samples < 16000) return;
+    if (busy) {
+      again = true;
+      return;
+    }
+    void enqueue(concatPcm(chunks), false);
+  }, 3000);
 
   return {
     start() {
@@ -128,7 +154,7 @@ export function openWhisperEar(
         onFail(samples === 0 ? "The recognizer never received the microphone." : "That take was too short to read the words.");
         return;
       }
-      await enqueue(concatPcm(chunks));
+      await enqueue(concatPcm(chunks), true);
       await chain;
     },
     words: () => words.slice(),

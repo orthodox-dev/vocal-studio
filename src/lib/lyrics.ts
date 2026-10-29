@@ -46,13 +46,14 @@ function cleanWord(raw: string) {
 export function createLyricEar(
   onHeard: (interim: string) => void,
   onFail: (reason: string) => void,
+  lang = "en-US",
 ): LyricEar | null {
   const Ctor = ctor();
   if (!Ctor) return null;
   const rec = new Ctor();
   rec.continuous = true;
   rec.interimResults = true;
-  rec.lang = "en-US";
+  rec.lang = lang;
   const words: HeardWord[] = [];
   let interimWords: HeardWord[] = [];
   let committed = "";
@@ -112,12 +113,13 @@ export function createLyricEar(
       committed = "";
       lastAt = 0;
       origin = performance.now();
+      if (live) return origin;
       live = true;
       try {
         rec.start();
       } catch {
         live = false;
-        onFail("start");
+        onFail("The phone’s speech recognition didn’t start.");
       }
       return origin;
     },

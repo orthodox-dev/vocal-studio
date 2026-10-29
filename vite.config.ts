@@ -150,6 +150,13 @@ const isolation = {
   "Cross-Origin-Embedder-Policy": "credentialless",
 };
 
+// Safari, including iPhone, ignores credentialless. require-corp is what
+// turns on crossOriginIsolated there, which whisper's wasm threads need.
+const isolationIos = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+};
+
 /** whisper.cpp's wasm build needs cross-origin isolation. Audio still never leaves the page. */
 function whisperIsolationPlugin(): Plugin {
   const apply = (server: { middlewares: { use: (fn: (req: unknown, res: { setHeader: (k: string, v: string) => void }, next: () => void) => void) => void } }) => {
@@ -201,10 +208,10 @@ export default defineConfig(({ command, isPreview }) => ({
             // manifest + head-tag middleware). Nitro v3 defaults serverDir to
             // false, so removing this silently unwires /?install=1 on deploys.
             serverDir: "./server",
-            // vercel.json headers do not apply on Hostinger. Whisper's wasm
-            // build needs these on every response, including the model file.
+            // vercel.json headers do not apply on Hostinger. iPhone needs
+            // require-corp on every response, including the model file.
             routeRules: {
-              "/**": { headers: isolation },
+              "/**": { headers: isolationIos },
             },
           }),
         ]

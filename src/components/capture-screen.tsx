@@ -9,7 +9,7 @@ import { SheetMusic } from "@/components/sheet-music";
 import { pitchBounds, type StageBag } from "@/components/pitch-stage";
 import { Button, Chip } from "@/components/ui";
 import { dropLeadingRests, eraseWhere, insertEvent, nextNotePitch } from "@/lib/line-edit";
-import { applyLyrics, lyricSupport, splitNotesAtWords, type HeardWord, type LyricEar } from "@/lib/lyrics";
+import { applyLyrics, createLyricEar, lyricSupport, splitNotesAtWords, type HeardWord, type LyricEar } from "@/lib/lyrics";
 import { LYRIC_LANGS, openWhisperEar, preloadWhisper, whisperIsolated, type LyricLang } from "@/lib/whisper-ear";
 import { PitchMonitor, SILENT } from "@/lib/monitor";
 import { describeHz, hzToMidi, midiToName, targetAt, todayKey, totalDuration, uid, type TargetNote } from "@/lib/music";
@@ -105,7 +105,24 @@ export function CaptureScreen() {
   };
 
   useEffect(() => {
-    preloadWhisper();
+    if (!whisperIsolated()) return;
+    let live = true;
+    setLyricNote("Loading the speech model on this device…");
+    void preloadWhisper().then(
+      () => {
+        if (!live) return;
+        setLyricNote((current) => (current === "Loading the speech model on this device…" ? null : current));
+      },
+      () => {
+        if (live) setLyricNote("The speech model didn’t start. You can still type a word under each note.");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const monitor = new PitchMonitor();
     monitor.chords = sourceRef.current !== "voice";
     monitor.onFrame = (frame) => {
@@ -238,7 +255,27 @@ export function CaptureScreen() {
     setHearing("");
     setPlayIndex(-1);
     stopSample();
-    setLyricNote(lyricSupport() ? null : "This browser can’t write down words. Type them under the notes after you stop.");
+    setLyricNote(null);
+    earRef.current?.stop();
+    earRef.current = null;
+    if (!whisperIsolated()) {
+      const speech = createLyricEar(
+        () => {
+          const heard = earRef.current?.words() ?? [];
+          setHearing(heard.map((word) => word.word).join(" "));
+          if (phaseRef.current === "rec") paintRef.current();
+        },
+        (reason) => setLyricNote(reason),
+        speechLang(lyricLang),
+      );
+      if (speech) {
+        earRef.current = speech;
+        speech.start();
+        setLyricNote("This phone can’t run the on-device model, so it’s using speech recognition.");
+      } else if (!lyricSupport()) {
+        setLyricNote("This browser can’t write down words. Type them under the notes after you stop.");
+      }
+    }
     const takeTempo = Math.min(200, Math.max(40, Math.round(bpm) || tempo));
     setBpm(takeTempo);
     setTempo(takeTempo);
@@ -252,11 +289,11 @@ export function CaptureScreen() {
       await resumeAudio();
       await monitorRef.current?.start();
     } catch {
+      earRef.current?.stop();
+      earRef.current = null;
       setError("Microphone stayed closed. Allow it, then try the capture again.");
       return;
     }
-    earRef.current?.stop();
-    earRef.current = null;
     countInRef.current?.();
     countInRef.current = null;
     clickWindows.current = [];
@@ -284,11 +321,13 @@ export function CaptureScreen() {
         setDraft(placeWords(lineRef.current, shiftTimes(heard, alignShift.current)));
         setLyricNote(null);
       };
-      const ear = openWhisperEar(lyricLang, onHeard, (reason) => setLyricNote(reason));
-      earRef.current = ear;
+      const ear = whisperIsolated()
+        ? openWhisperEar(lyricLang, onHeard, (reason) => setLyricNote(reason))
+        : earRef.current;
+      if (whisperIsolated()) earRef.current = ear;
       if (ear?.push) monitorRef.current?.tap((samples, rate) => ear.push?.(samples, rate));
       started.current = ear?.start() ?? performance.now();
-      if (whisperIsolated()) setLyricNote(null);
+      if (ear) setLyricNote(null);
       bag.current.history = [];
       bag.current.playhead = 0;
       phaseRef.current = "rec";
@@ -335,6 +374,9 @@ export function CaptureScreen() {
       phaseRef.current = "idle";
       setPhase("idle");
       setCountBeat(0);
+      earRef.current?.stop();
+      earRef.current = null;
+      monitorRef.current?.untap();
       setLyricNote(null);
       setError(null);
       return;
@@ -492,20 +534,21 @@ export function CaptureScreen() {
     if (metroOnRef.current && phaseRef.current === "idle") openMetronome();
   };
 
-  const editLine = (next: TargetNote[]) => {
+  const editLine = (next: readonly TargetNote[]) => {
+    const notes = next.slice();
     const previous = draft;
     stopSample();
     setPicked((current) => {
-      if (!previous || previous.length !== next.length) return [];
+      if (!previous || previous.length !== notes.length) return [];
       const orderChanged = previous.some((note, index) => {
-        const at = next.indexOf(note);
+        const at = notes.indexOf(note);
         return at !== -1 && at !== index;
       });
-      return orderChanged ? [] : current.filter((index) => index < next.length);
+      return orderChanged ? [] : current.filter((index) => index < notes.length);
     });
     setOctaveNote(null);
-    setDraft(next);
-    bag.current.span = Math.max(1000, totalDuration(next));
+    setDraft(notes);
+    bag.current.span = Math.max(1000, totalDuration(notes));
   };
 
   const applyOctave = (direction: 1 | -1) => {
@@ -604,9 +647,9 @@ export function CaptureScreen() {
     statusText = `About ${(totalDuration(draft) / 1000).toFixed(1)}s. Add note or Add pause puts a quarter after the selection, or at the end.`;
   } else if (metronome) {
     statusText = "Metronome stays on until you turn it off. It is not written into the line.";
-  } else if (!whisperIsolated()) {
-    statusText = "This browser can’t run the on-device recognizer, so speech recognition is the fallback.";
   }
+
+  const lyricBanner = lyricBannerFor(phase, hearing, lyricNote);
 
   return (
     <div className={`px-4 pt-4 md:px-10 md:pt-6 ${showChords ? "pb-16 lg:pb-0" : ""}`}>
@@ -624,6 +667,20 @@ export function CaptureScreen() {
         </label>
       </div>
       <p className="mt-2 text-sm text-muted">Sing or play. A late start moves the whole line back to beat one.</p>
+
+      {lyricBanner ? (
+        <div
+          className={`mt-3 rounded-2xl border px-4 py-3 ${lyricBanner.bad ? "border-clay bg-surface" : "border-primary bg-surface"}`}
+          role="status"
+          aria-live="polite"
+        >
+          <p className={`flex items-center gap-2 text-sm font-medium ${lyricBanner.bad ? "text-clay" : "text-primary"}`}>
+            {lyricBanner.live ? <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-primary" aria-hidden /> : null}
+            {lyricBanner.title}
+          </p>
+          <p className="mt-1 font-display text-2xl leading-tight md:text-3xl">{lyricBanner.body}</p>
+        </div>
+      ) : null}
 
       <div className="capture-bar -mx-4 mt-3 border-b border-line bg-bg px-4 pb-3 md:-mx-10 md:px-10">
         <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
@@ -971,6 +1028,37 @@ function scaleDurations(notes: TargetNote[], fromQuarter: number, toQuarter: num
   if (!notes.length || !(fromQuarter > 0) || !(toQuarter > 0) || fromQuarter === toQuarter) return notes;
   const scale = toQuarter / fromQuarter;
   return notes.map((note) => ({ ...note, durationMs: Math.max(40, Math.round(note.durationMs * scale)) }));
+}
+
+function speechLang(lang: LyricLang) {
+  if (lang === "ar") return "ar-SA";
+  if (lang === "es") return "es-ES";
+  return "en-US";
+}
+
+function lyricBannerFor(phase: string, hearing: string, lyricNote: string | null) {
+  if (phase === "count") {
+    return { title: "Get ready", body: "Words start on beat one.", live: false, bad: false };
+  }
+  if (phase === "rec") {
+    if (lyricNote && !lyricNote.startsWith("Writing") && !lyricNote.startsWith("Loading")) {
+      return { title: "Words", body: lyricNote, live: true, bad: true };
+    }
+    return {
+      title: hearing ? "Words coming in" : "Listening for words",
+      body: hearing || "Sing the line. Recognized words show here, then land on the notes.",
+      live: true,
+      bad: false,
+    };
+  }
+  if (!lyricNote) return null;
+  const writing = lyricNote.startsWith("Writing") || lyricNote.startsWith("Loading");
+  return {
+    title: writing ? lyricNote : "Words",
+    body: writing ? (hearing || "This stays on the phone.") : lyricNote,
+    live: writing,
+    bad: !writing,
+  };
 }
 
 function sameLine(a: TargetNote[], b: TargetNote[]) {

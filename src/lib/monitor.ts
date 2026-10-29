@@ -13,36 +13,24 @@ export class PitchMonitor {
   private buf: Float32Array<ArrayBuffer> | null = null;
   private timer = 0;
   private stopped = false;
-  private tapNode: ScriptProcessorNode | null = null;
-  private tapMute: GainNode | null = null;
+  private onTap: ((samples: Float32Array, sampleRate: number) => void) | null = null;
+  private tapNext = 0;
   onFrame: (frame: LivePitch) => void = () => {};
   /** Capture turns this on so a guitar or piano chord can be named while recording. */
   chords = false;
 
-  /** Copy the mic into a callback. The copy is not played back. */
+  /**
+   * Copy the mic into a callback. Uses the analyser window, which already
+   * runs on iPhone. ScriptProcessor with a silent gain does not.
+   */
   tap(onChunk: (samples: Float32Array, sampleRate: number) => void) {
-    this.untap();
-    const ctx = getAudioContext();
-    if (!this.source) return;
-    const proc = ctx.createScriptProcessor(4096, 1, 1);
-    const mute = ctx.createGain();
-    mute.gain.value = 0;
-    proc.onaudioprocess = (event) => {
-      const data = event.inputBuffer.getChannelData(0);
-      onChunk(new Float32Array(data), event.inputBuffer.sampleRate);
-    };
-    this.source.connect(proc);
-    proc.connect(mute);
-    mute.connect(ctx.destination);
-    this.tapNode = proc;
-    this.tapMute = mute;
+    this.onTap = onChunk;
+    this.tapNext = 0;
   }
 
   untap() {
-    this.tapNode?.disconnect();
-    this.tapMute?.disconnect();
-    this.tapNode = null;
-    this.tapMute = null;
+    this.onTap = null;
+    this.tapNext = 0;
   }
 
   async start() {
@@ -80,6 +68,14 @@ export class PitchMonitor {
       const estimate = rms < 0.004 ? { freq: 0, confidence: 0 } : yinPitch(this.buf, ctxNow.sampleRate);
       const tones =
         this.chords && rms >= 0.008 && estimate.freq > 0 ? hearChord(this.buf, ctxNow.sampleRate) : undefined;
+      if (this.onTap) {
+        const hop = this.buf.length / ctxNow.sampleRate;
+        if (ctxNow.currentTime + 0.001 >= this.tapNext) {
+          if (this.tapNext === 0 || ctxNow.currentTime - this.tapNext > hop) this.tapNext = ctxNow.currentTime;
+          this.tapNext += hop;
+          this.onTap(this.buf.slice(), ctxNow.sampleRate);
+        }
+      }
       this.onFrame({ ...estimate, rms, tones });
       this.timer = window.setTimeout(tick, 46);
     };
