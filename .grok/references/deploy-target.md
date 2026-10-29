@@ -1,18 +1,15 @@
 # Build & deploy target
 
-You never trigger the deploy yourself, **but the app you build is eventually
-deployed to Vercel** by the platform — so your output must build cleanly under
-Vercel's process. `npm run build` must succeed and emit valid output, and code
-that works under `npm run dev` but breaks a production / SSR build is a bug.
+Production is a Hostinger Node.js website. `npm run build` must succeed and
+emit `.output/server/index.mjs` from Nitro's `node-server` preset. Code that
+works under `npm run dev` but breaks that production build is a bug.
 Watch for dev-only deps, server-only Node APIs run at import time, runtime
 filesystem writes, and hard-coded ports / hosts / secrets.
 
-Vercel installs with `npm install --omit=dev` (`vercel.json`), so anything the
-production build imports — Vite plugins, PostCSS/Tailwind plugins, type-only
+Hostinger installs production dependencies and runs `npm run build`. Anything
+the production build imports — Vite plugins, PostCSS/Tailwind plugins, type-only
 packages a `vite.config` imports — must be in `dependencies`. Only lint, format
-and test tooling belongs in `devDependencies`; a package added with
-`npm install -D` will be missing on deploy and the build fails with
-"Cannot find package".
+and test tooling belongs in `devDependencies`.
 
 ## A passing `npm run build` does not mean the deployed app renders
 
@@ -36,10 +33,12 @@ config:
 - binds the dev port `0.0.0.0:8080`;
 - pins `vite preview` to loopback `127.0.0.1:8081`, so the built output can
   never be picked up as the user's live preview;
-- gates `nitro({ preset: "vercel" })` on `command === "build" || isPreview`, so
+- gates `nitro({ preset: "node-server" })` on `command === "build" || isPreview`, so
   it never runs in dev — left on in dev, nitro opens a second dev-server port,
   which breaks the single-port 8080 live preview — but still serves the built
-  output under `vite preview`;
+  output under `vite preview`. Hostinger starts `.output/server/index.mjs`.
+  Keep the `/**` isolation headers: Whisper's wasm build needs them, and
+  `vercel.json` does not apply on Hostinger;
 - mounts `grokPwaPlugin()`.
 
 If you edit it, preserve both port contracts, the build/preview-gated nitro

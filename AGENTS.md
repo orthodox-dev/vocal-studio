@@ -20,6 +20,8 @@ Branch is `bot-vocal-studio`. Cantara is a TanStack Start, React, and Tailwind v
 
 Development, testing, and edits stay on `bot-vocal-studio`. `main` is production. After each new commit on `bot-vocal-studio`, tell B and ask whether to push those commits to `main`. Do not push to `main` unless B explicitly says to.
 
+Production is a Hostinger Node.js website, not Vercel. Nitro builds with the `node-server` preset, and Hostinger starts `.output/server/index.mjs`. The live site is `lemonchiffon-chamois-754344.hostingersite.com`. A push to `main` rebuilds it. Auth and the database stay off. Do not add a MySQL database or `DATABASE_URL` for this site.
+
 Stages 1–9 are done. The feature catalog in `FEATURES.md` is closed.
 
 - Stage 1, closed: five themes, Sunny morning by default. Commit `49c8366`.
@@ -194,7 +196,7 @@ missing. Postgres and Better Auth are pre-wired in `src/lib`, **opt-in per app**
   the docs rather than looping on failed installs, and prefer a pure-JS
   alternative. Install scripts are off by default, so a native module that must
   compile (`better-sqlite3`) needs `GROK_ALLOW_INSTALL_SCRIPTS=1 npm install <pkg>`.
-- **The app is deployed to Vercel**, where these fail though locally they don't:
+- **The app is deployed to Hostinger as a Node server**, where these fail though locally they don't:
   runtime filesystem writes, server-only Node APIs at import time, dev-only deps,
   hard-coded hosts/ports/secrets (`.grok/references/deploy-target.md`).
 - **Never create a `.env` file** — the platform injects `DATABASE_URL` + auth

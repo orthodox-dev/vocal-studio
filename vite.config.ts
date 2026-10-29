@@ -193,11 +193,19 @@ export default defineConfig(({ command, isPreview }) => ({
     ...(command === "build" || isPreview
       ? [
           nitro({
-            preset: "vercel",
+            // Hostinger runs this as a Node server. The entry it starts is
+            // `.output/server/index.mjs`. An empty entry file would publish
+            // the build as static files and drop the server.
+            preset: "node-server",
             // Auto-registers server/middleware/* (the PWA install page +
             // manifest + head-tag middleware). Nitro v3 defaults serverDir to
             // false, so removing this silently unwires /?install=1 on deploys.
             serverDir: "./server",
+            // vercel.json headers do not apply on Hostinger. Whisper's wasm
+            // build needs these on every response, including the model file.
+            routeRules: {
+              "/**": { headers: isolation },
+            },
           }),
         ]
       : []),
