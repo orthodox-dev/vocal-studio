@@ -52,7 +52,7 @@ What the code in `3d6f544` does:
 
 Next, only when B asks: deploy this branch somewhere that is not `main`. `lemonchiffon-chamois-754344.hostingersite.com` stays on `main`. `steelblue-deer-549679.hostingersite.com` (Steel Blue Deer) exists and held only the host’s coming-soon `default.php`. A deploy there was requested and then stopped before any push or upload. Do not deploy or push until B says so. Then sing on an iPhone and confirm isolation, that words land, and that the passes feel faster.
 
-The layout pass is done on this branch, after `3d6f544`. Library setup keeps the page where it is when a field changes, and opening another exercise still starts at the top. Begin stays above the tab bar. The harmony panel sits in the page, under the staff on a phone and beside it on a wide screen. Titles, capture controls, and the grand staff are smaller, and a wide window uses those same sizes. Capture’s controls sit in short rows so the staff is on the first screen.
+The layout pass is done on this branch, after `3d6f544`. Library setup keeps the page where it is when a field changes, and opening another exercise still starts at the top. Begin stays above the tab bar. The harmony panel sits in the page, under the staff on a phone and beside it on a wide screen. Titles and the grand staff are smaller, and a wide window uses those same sizes. Capture’s record row stays short, note edits sit on the staff, and those controls wrap in place. The pitch names beside the staves are off. Names, once a line has notes, draws each name on its notehead.
 
 Still open: sing on a phone and confirm stages 10–12. Do not deploy or push until B says so.
 

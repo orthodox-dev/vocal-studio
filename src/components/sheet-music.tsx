@@ -46,6 +46,8 @@ type Props = {
   /** Chord symbol for each bar, in staff order. */
   chords?: readonly (string | null)[];
   activeBar?: number;
+  /** Draw each written note's name on the notehead. Off until the singer asks. */
+  noteNames?: boolean;
 };
 
 type Placed = { glyph: Glyph; x: number };
@@ -67,6 +69,7 @@ export function SheetMusic({
   onToggleSelect,
   chords = [],
   activeBar = -1,
+  noteNames = false,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(320);
@@ -94,7 +97,7 @@ export function SheetMusic({
   useEffect(() => () => stopDrag.current?.(), []);
 
   const grand = manuscript;
-  const gap = pitchGuide ? (width < 720 ? 16 : 18) : grand ? (width < 720 ? 14 : 16) : 12;
+  const gap = grand ? (width < 720 ? 11 : 13) : pitchGuide ? 14 : 12;
   const step = gap / 2;
   const nameW = pitchGuide ? (width < 720 ? 34 : 40) : 0;
   const trebleHeight = grand ? gap * 6.956 : 0;
@@ -134,7 +137,7 @@ export function SheetMusic({
   const contentWidth = Math.max(width, widest);
   const heading = (title ?? "").trim();
   const shownTitle = heading.length > 48 ? `${heading.slice(0, 47)}…` : heading;
-  const titleBand = manuscript && shownTitle ? 42 : 0;
+  const titleBand = manuscript && shownTitle ? (width < 720 ? 24 : 36) : 0;
   const height = titleBand + Math.max(system, rows.length * system);
   const canEdit = editable && !!onChange;
   const refStep = grand || clef === "treble" ? pitchPlacement(71).step : pitchPlacement(50).step;
@@ -349,7 +352,7 @@ export function SheetMusic({
             textAnchor="middle"
             fontFamily="Fraunces, Georgia, serif"
             fontStyle="italic"
-            fontSize="22"
+            fontSize={width < 720 ? 16 : 20}
             fill="var(--paper-ink)"
           >
             {shownTitle}
@@ -443,22 +446,41 @@ export function SheetMusic({
                           wordHits.push(...placeWords(words, headX, lyricY, item.glyph.sourceIndex));
                         }
                       }
+                      const written = notes[item.glyph.sourceIndex];
+                      const nameLabel = written?.label || midiToName(item.glyph.midi);
                       return (
-                        <NoteGlyph
-                          key={`${item.glyph.sourceIndex}-${item.x}`}
-                          glyph={item.glyph}
-                          x={item.x}
-                          middle={item.glyph.rest ? restY : middle}
-                          clef={clef}
-                          step={step}
-                          refStep={item.glyph.rest ? undefined : refStep}
-                          grand={grand && !item.glyph.rest}
-                          active={item.glyph.sourceIndex === activeIndex}
-                          selected={selectedSet.has(item.glyph.sourceIndex)}
-                          lyric={canEdit || item.glyph.tieFrom ? "" : notes[item.glyph.sourceIndex]?.lyric ?? ""}
-                          lyricDrop={item.glyph.rest ? lyricY - restY : lyricDrop}
-                          look={look}
-                        />
+                        <g key={`${item.glyph.sourceIndex}-${item.x}`}>
+                          <NoteGlyph
+                            glyph={item.glyph}
+                            x={item.x}
+                            middle={item.glyph.rest ? restY : middle}
+                            clef={clef}
+                            step={step}
+                            refStep={item.glyph.rest ? undefined : refStep}
+                            grand={grand && !item.glyph.rest}
+                            active={item.glyph.sourceIndex === activeIndex}
+                            selected={selectedSet.has(item.glyph.sourceIndex)}
+                            lyric={canEdit || item.glyph.tieFrom ? "" : written?.lyric ?? ""}
+                            lyricDrop={item.glyph.rest ? lyricY - restY : lyricDrop}
+                            look={look}
+                          />
+                          {noteNames && !item.glyph.rest && !item.glyph.tieFrom ? (
+                            <text
+                              x={item.x + (item.glyph.sharp ? 10 : 3)}
+                              y={glyphY - 7}
+                              textAnchor="middle"
+                              fontFamily="Outfit, sans-serif"
+                              fontSize="8"
+                              fontWeight={600}
+                              fill={barStroke}
+                              stroke={look === "paper" ? "var(--paper)" : "var(--bg)"}
+                              strokeWidth="2.5"
+                              paintOrder="stroke"
+                            >
+                              {nameLabel}
+                            </text>
+                          ) : null}
+                        </g>
                       );
                     })}
                     {last ? (

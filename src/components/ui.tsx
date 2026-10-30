@@ -13,6 +13,7 @@ const buttonStyles = cva(
         clay: "bg-clay text-ink",
       },
       size: {
+        sm: "h-8 min-h-8 gap-1 px-2 text-xs",
         md: "text-base",
         lg: "min-h-12 px-6 text-lg",
       },
@@ -29,6 +30,7 @@ export function Button({ className, variant, size, type = "button", ...props }: 
 
 export function Chip({
   active,
+  className,
   children,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean }) {
@@ -38,6 +40,7 @@ export function Chip({
       className={cn(
         "min-h-11 shrink-0 rounded-full px-4 text-sm font-medium transition-colors duration-200",
         active ? "bg-primary text-ink" : "bg-surface-2 text-muted",
+        className,
       )}
       {...props}
     >

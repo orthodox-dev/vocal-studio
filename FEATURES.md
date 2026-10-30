@@ -119,4 +119,5 @@ The same compact layout on a phone and on a wide window. The music stays the pag
 - Changing a field in the exercise setup does not jump the page to the top. Opening a different exercise still starts at the top.
 - Begin stays above the tab bar on a narrow screen.
 - The harmony panel sits in the page. On a phone it is under the staff. On a wide screen it is beside the staff.
-- Page titles, Capture’s buttons, and the grand staff are smaller. Capture’s controls sit in short rows, and the staff is on the first screen. A wide window uses those same sizes.
+- Page titles and the grand staff are smaller, and a wide window uses those same sizes. Capture’s record controls are a short row. Note edits sit on the staff. Nothing in that bar scrolls sideways.
+- The pitch names beside the staves are gone, so the page can stay short. Once a line has notes, Names lays each note’s name on the notehead.
