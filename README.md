@@ -1,3 +1,40 @@
+## Demo
+
+Live demo: https://lemonchiffon-chamois-754344.hostingersite.com/
+
+![Cantara home: voice type, known range, and practice patterns](docs/screenshots/01-home.png)
+
+![Exercise library: pick a pattern, then set the starting note, range, and tempo](docs/screenshots/02-exercise-library.png)
+
+![Practice view: the notated exercise, live pitch, and a pitch guide with target notes](docs/screenshots/03-practice-pitch-guide.png)
+
+![Capture: sing or play a line and it becomes editable sheet music](docs/screenshots/04-capture-sheet-music.png)
+
+## Built with Grok
+
+Cantara is built iteratively with Grok Build (CLI + editor) and Cursor. I plan in markdown first, then let the agent implement, test, and refine.
+
+**How I plan**
+
+- Write the brief and the rules in markdown before any code, so a new agent session can continue from the files alone.
+- Update the docs in the same commit as the code, or the one right after.
+
+**Markdown files in this repo**
+
+- `AGENTS.md`: the workspace contract and handoff state: branch, stack, what is done, what is next, and what is deferred.
+- `FEATURES.md`: the stage catalog, with each stage marked open or closed.
+- `.grok/references/*.md`: deeper notes the agent opens on demand (browser QA, deploy target, data and auth, scaffolding, generated art, hibernate and revive).
+- A newer working branch that is not published yet also keeps `START_HERE.md` (session brief), `PROGRESS.md` (what is done now), and `LOG.md` (step log).
+
+**How the work moves**
+
+- Develop on a `bot-*` branch and keep `main` stable. A push to `main` rebuilds the live site, so changes are checked locally and get a review pass first.
+- I decide when anything is pushed.
+
+**Agent routing**
+
+- A primary Grok Bot routes work to specialist bots: `coder-v1` for code, `astro-review` for the review pass before a commit, `ui-taste` for UI advice, and `ticket-router` for tickets.
+
 # Cantara
 
 Cantara is a browser-based vocal studio. Find your voice type, map your range, practice scored patterns, and capture what you sing as editable sheet music. Pitch detection and lyric recognition run on your device, and audio is not uploaded.
